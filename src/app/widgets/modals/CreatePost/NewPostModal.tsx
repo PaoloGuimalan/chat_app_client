@@ -1,21 +1,22 @@
-import { postPublicationMessage } from "@/reusables/hooks/communityState";
-/* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   getCommunity,
   listCommunities,
   type CommunityCard,
 } from "@/reusables/hooks/communityRequests";
-import { selectedCommunity } from "@/reusables/hooks/communityState";
-import "../../../../styles/communities.css";
-import "../../../../styles/community-destination.css";
+import {
+  canContributeCommunity,
+  postPublicationMessage,
+  selectedCommunity,
+} from "@/reusables/hooks/communityState";
+import "./post-composer.css";
 import Modal from "@/app/reusables/Modal";
 import { SET_MUTATE_ALERTS } from "@/redux/types";
 import { pickFiles } from "@/reusables/hooks/pickFiles";
 import { useDragAndDrop } from "@/reusables/hooks/useDragAndDrop";
 import { useLinkPreview } from "@/reusables/hooks/useLinkPreview";
 import LinkPreviewCard from "@/app/reusables/LinkPreviewCard";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CommunityDestinationAllowed } from "@/app/reusables/CommunityPostScope";
 import HashtagField from "@/app/reusables/HashtagField";
 import {
@@ -24,32 +25,21 @@ import {
   findPrivacyOption,
   isPrivateProfile as privacyIsPrivateProfile,
 } from "@/reusables/hooks/postPrivacy";
-import { BsFileEarmarkPost, BsPinMapFill } from "react-icons/bs";
-import {
-  FaUserTag,
-  FaMagnifyingGlass,
-  FaPlus,
-  FaCheck,
-  FaXmark,
-} from "react-icons/fa6";
-import { MdAddToPhotos } from "react-icons/md";
+import { BsFileEarmarkPost } from "react-icons/bs";
 import { useDispatch, useSelector } from "react-redux";
-import PostMediaPreview from "./PostMediaPreview";
+import PostMediaPreview, { type ComposerMedia } from "./PostMediaPreview";
 import {
   CreatePostRequest,
   EntitySearchRequest,
   UploadMediaRequest,
 } from "@/reusables/hooks/requests";
-import { AiOutlineLoading3Quarters } from "react-icons/ai";
-import { motion } from "framer-motion";
-import { BiSolidImageAdd } from "react-icons/bi";
 import { PiShareFat } from "react-icons/pi";
 import PostItem from "@/app/tabs/profile/user/PostItem";
 import {
   AuthenticationInterface,
   EntitySearchResult,
 } from "@/reusables/vars/interfaces";
-import { Avatar, BotFlag, Icon, PageFlag } from "@/reusables/design";
+import { Avatar, BotFlag, Btn, Icon, PageFlag } from "@/reusables/design";
 import { RiVerifiedBadgeFill } from "react-icons/ri";
 import { limitFor } from "@/reusables/vars/uploads";
 import {
@@ -58,6 +48,56 @@ import {
 } from "@/reusables/hooks/errormessages";
 
 const POST_FAILED = "We couldn't publish that post. Please try again.";
+
+const composerTabs = [
+  { id: "write", label: "Write", icon: "edit_note" },
+  { id: "audience", label: "Audience", icon: "public" },
+  { id: "destination", label: "Post in", icon: "groups" },
+  { id: "tags", label: "Tags", icon: "person_add_alt" },
+  { id: "location", label: "Location", icon: "place" },
+] as const;
+
+type ComposerTab = (typeof composerTabs)[number]["id"];
+
+function ComposerSkeleton({ tags = false }: { tags?: boolean }) {
+  return (
+    <div
+      className={tags ? "cl-pc-tag-list" : "cl-pc-choices"}
+      role="status"
+      aria-label={tags ? "Searching for people, pages, and bots" : "Loading post destinations"}
+    >
+      {[0, 1, 2].map((index) => (
+        <div className={tags ? "cl-pc-tag-row" : "cl-pc-choice"} key={index} aria-hidden="true">
+          <span className={`cl-pc-placeholder ${tags ? "cl-pc-placeholder--avatar" : "cl-pc-placeholder--icon"}`} />
+          <span className="cl-pc-placeholder-lines">
+            <span className="cl-pc-placeholder" />
+            <span className="cl-pc-placeholder" />
+          </span>
+          {tags && <span className="cl-pc-placeholder cl-pc-placeholder--check" />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TagIdentity({ entity, size }: { entity: EntitySearchResult; size: number }) {
+  return (
+    <Avatar id={entity.entity_id} entityId={entity.entity_id} name={entity.display_name}
+      src={entity.profile ?? undefined} size={size} kind={entity.type}
+      shape={entity.type === "user" ? "circle" : "rounded"} />
+  );
+}
+
+function TagName({ entity, size }: { entity: EntitySearchResult; size: number }) {
+  return (
+    <span className="cl-pc-tag-name">
+      <span>{entity.display_name}</span>
+      {entity.is_verified && <RiVerifiedBadgeFill aria-label="Verified" size={size} color="var(--brand)" />}
+      <PageFlag realmType={entity.realm_type} size={size} />
+      <BotFlag type={entity.type} size={size} />
+    </span>
+  );
+}
 
 export function NewPostModal({
   toShare,
@@ -76,14 +116,16 @@ export function NewPostModal({
   const alerts = useSelector((state: any) => state.alerts);
 
   const [isuploadingpost, setisuploadingpost] = useState<boolean>(false);
-  const [iswithImage, setiswithImage] = useState<boolean>(
-    toShare ? false : withImage,
-  );
-
+  const modalId = useId();
+  const originalPost = useMemo(() => ({ ...sharePreviewData, read_only: true }), [sharePreviewData]);
   const [mainpostcaption, setmainpostcaption] = useState<string>("");
   const captionRef = useRef<HTMLTextAreaElement | null>(null);
-  const [_, setcurrenttab] = useState<string>("content"); //currenttab
-  const [medialist, setmedialist] = useState<any[]>([]);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const [activeTab, setActiveTab] = useState<ComposerTab>("write");
+  const [medialist, setmedialist] = useState<ComposerMedia[]>([]);
+  const [editingMedia, setEditingMedia] = useState<number | null>(null);
+  const mediaSequence = useRef(0);
+  const mediaUrls = useRef(new Set<string>());
 
   // Audience for this post. The default mirrors the server's own rule so the
   // UI shows what will actually happen rather than claiming "Public" and being
@@ -92,8 +134,6 @@ export function NewPostModal({
   const [postPrivacy, setpostPrivacy] = useState<string>(() =>
     defaultPrivacyStatus(authentication),
   );
-  const [showPrivacy, setshowPrivacy] = useState<boolean>(false);
-
   const activePrivacy = findPrivacyOption(postPrivacy);
 
   // Entities selected to tag - users OR realms/pages. We keep the normalized
@@ -137,7 +177,6 @@ export function NewPostModal({
         ]
       : [],
   );
-  const [showTagging, setshowTagging] = useState<boolean>(false);
   const [tagsearch, settagsearch] = useState<string>("");
   const [tagresults, settagresults] = useState<EntitySearchResult[]>([]);
   const [istagsearching, setistagsearching] = useState<boolean>(false);
@@ -153,6 +192,7 @@ export function NewPostModal({
       ? sharePreviewData.community
       : null;
   const privateShareSourceId = privateShareSource?.entity_id;
+  const fixedDestination = privateShareSource || initialCommunity;
   const taggedEntityKey = taggedEntities
     .map((entity) => entity.entity_id)
     .sort()
@@ -167,16 +207,22 @@ export function NewPostModal({
     initialCommunity ? [initialCommunity] : [],
   );
   const [destination, setDestination] = useState<string>(
-    initialCommunity?.entity_id ||
-      (allowCommunityDestination ? privateShareSource?.entity_id : "") ||
-      "",
+    (allowCommunityDestination ? fixedDestination?.entity_id : "") || "",
   );
   const [anonymous, setAnonymous] = useState(false);
   const [destinationError, setDestinationError] = useState("");
   const [accessBlocked, setAccessBlocked] = useState(false);
-  const [showDestination, setShowDestination] = useState(false);
-  const [destinationsLoading, setDestinationsLoading] = useState(false);
+  const [visitedDestination, setVisitedDestination] = useState(false);
+  const [destinationRefresh, setDestinationRefresh] = useState(0);
+  const [discovery, setDiscovery] = useState<{ key: string; failed: boolean } | null>(null);
+  const discoveryKey = JSON.stringify([actor, taggedEntityKey, privateShareSourceId, destinationRefresh]);
+  const shouldDiscover = allowCommunityDestination && (visitedDestination || Boolean(fixedDestination));
+  const destinationsLoading = shouldDiscover && discovery?.key !== discoveryKey;
+  const destinationsFailed = discovery?.key === discoveryKey && discovery.failed;
   const community = selectedCommunity(communities, destination);
+  const shownCommunity = community || (fixedDestination?.entity_id === destination ? fixedDestination : null);
+  const blockedPrivateShare = Boolean(privateShareSource && (!allowCommunityDestination || destination !== privateShareSourceId));
+  const availableDestinations = communities.filter(canContributeCommunity);
   useEffect(() => {
     if (!destinationError) return;
     dispatch({
@@ -186,8 +232,11 @@ export function NewPostModal({
   }, [destinationError, dispatch]);
   useEffect(() => {
     mounted.current = true;
+    const urls = mediaUrls.current;
     return () => {
       mounted.current = false;
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
     };
   }, []);
   useEffect(() => {
@@ -201,10 +250,9 @@ export function NewPostModal({
     }
   }, [actor, onclose]);
   useEffect(() => {
-    if (!allowCommunityDestination) return;
+    if (!shouldDiscover) return;
     let active = true;
     const load = async () => {
-      setDestinationsLoading(true);
       let page = 1;
       const joined: CommunityCard[] = [];
       do {
@@ -218,7 +266,7 @@ export function NewPostModal({
         joined.push(
           ...response.results.filter(
             (card) =>
-              card.is_member &&
+              canContributeCommunity(card) &&
               (!privateShareSourceId ||
                 card.entity_id === privateShareSourceId),
           ),
@@ -228,25 +276,21 @@ export function NewPostModal({
       } while (active);
       if (active) {
         setCommunities(joined);
-        setDestinationsLoading(false);
+        setDiscovery({ key: discoveryKey, failed: false });
       }
     };
     load().catch(() => {
-      if (active)
-        setDestinationError(
-          "Community destinations could not be refreshed. Try reopening the composer.",
-        );
+      if (active) setDiscovery({ key: discoveryKey, failed: true });
     });
+    return () => { active = false; };
+  }, [shouldDiscover, discoveryKey, taggedEntityKey, privateShareSourceId]);
+
+  useEffect(() => {
+    if (!allowCommunityDestination) return;
     const changed = (event: Event) => {
       const realmId = (event as CustomEvent).detail?.realm_id;
-      if (!active) return;
-      if (!destination || (realmId && realmId !== community?.realm_id)) {
-        load().catch(() => {
-          if (active)
-            setDestinationError(
-              "Community destinations could not be refreshed.",
-            );
-        });
+      if (!destination || (realmId && realmId !== shownCommunity?.realm_id)) {
+        setDestinationRefresh((revision) => revision + 1);
         return;
       }
       contextEpoch.current++;
@@ -258,16 +302,12 @@ export function NewPostModal({
     };
     document.addEventListener("community-changed", changed);
     return () => {
-      active = false;
       document.removeEventListener("community-changed", changed);
     };
   }, [
-    actor,
     allowCommunityDestination,
-    taggedEntityKey,
     destination,
-    community?.realm_id,
-    privateShareSourceId,
+    shownCommunity?.realm_id,
   ]);
 
   const isTagged = (entity: EntitySearchResult) =>
@@ -290,7 +330,7 @@ export function NewPostModal({
   // Debounced people search for the tagging panel. Mirrors SearchMiniDrawer:
   // only fires once the query is non-empty (and not a bare trailing "@").
   useEffect(() => {
-    if (!showTagging) return;
+    if (activeTab !== "tags") return;
     let active = true;
     settagresults([]);
 
@@ -325,9 +365,10 @@ export function NewPostModal({
       clearTimeout(timeoutRequest);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tagsearch, showTagging, destination]);
+  }, [tagsearch, activeTab, destination]);
 
   const addMediaFiles = (files: File[]) => {
+    if (!mounted.current || submitPending.current || toShare) return;
     const rejected = files.filter(
       (file) => !file.type.includes("image") && !file.type.includes("video"),
     );
@@ -358,25 +399,19 @@ export function NewPostModal({
       });
     }
 
-    files
+    const attachments = files
       .filter(
         (file) =>
           (file.type.includes("image") || file.type.includes("video")) &&
           file.size <= limitFor("post_media").maxBytes,
       )
-      .forEach((file) => {
-        setmedialist((prev: any) => [
-          ...prev,
-          {
-            id: prev.length + 1,
-            name: file.name,
-            reference: URL.createObjectURL(file),
-            caption: "",
-            referenceMediaType: file.type.includes("image") ? "image" : "video",
-            file,
-          },
-        ]);
+      .map((file): ComposerMedia => {
+        const reference = URL.createObjectURL(file);
+        mediaUrls.current.add(reference);
+        return { id: ++mediaSequence.current, name: file.name, reference, caption: "",
+          referenceMediaType: file.type.includes("image") ? "image" : "video", file };
       });
+    setmedialist((previous) => [...previous, ...attachments]);
   };
 
   const sendNonImageFilesProcess = async () => {
@@ -388,7 +423,7 @@ export function NewPostModal({
     useDragAndDrop({
       onFiles: addMediaFiles,
       accept: "image/*,video/*",
-      disabled: isuploadingpost,
+      disabled: isuploadingpost || Boolean(toShare),
     });
 
   const linkPreview = useLinkPreview({
@@ -400,8 +435,8 @@ export function NewPostModal({
     if (
       submitPending.current ||
       accessBlocked ||
-      Boolean(privateShareSource && !allowCommunityDestination) ||
-      (Boolean(destination) && destinationsLoading) ||
+      blockedPrivateShare ||
+      (Boolean(destination) && (destinationsLoading || destinationsFailed)) ||
       actor !== initialActor.current ||
       (destination && !community)
     )
@@ -424,7 +459,7 @@ export function NewPostModal({
       try {
         if (community) {
           const confirmed = await getCommunity(community.realm_id);
-          if (!confirmed.result.is_member)
+          if (!canContributeCommunity(confirmed.result))
             throw new Error("Join this community before posting.");
         }
         if (
@@ -527,7 +562,6 @@ export function NewPostModal({
         )
           return;
         if (response.data.status) {
-          medialist.forEach((mp) => URL.revokeObjectURL(mp.reference));
           linkPreview.dismiss();
           onclose(false);
           setisuploadingpost(false);
@@ -590,582 +624,285 @@ export function NewPostModal({
     }
   };
 
+  const activeEntity = authentication.active_entity_context;
+  const fullName = authentication.user.fullName;
+  const actorName = activeEntity?.name ||
+    [fullName?.firstName, fullName?.middleName === "N/A" ? "" : fullName?.middleName, fullName?.lastName]
+      .filter(Boolean).join(" ") || authentication.user.username || "My profile";
+  const title = toShare ? "Share post" : "Create a post";
+  const submitDisabled = isuploadingpost || accessBlocked || blockedPrivateShare ||
+    Boolean(destination && (!community || destinationsLoading || destinationsFailed)) ||
+    (!toShare && !mainpostcaption.trim() && medialist.length === 0);
+  const editingAttachment = medialist.find((media) => media.id === editingMedia);
+  const showTimeline = allowCommunityDestination && !destination && !fixedDestination && (
+    activeTab !== "destination" || (!destinationsLoading && !destinationsFailed)
+  );
+  const activeTabLabel = composerTabs.find((tab) => tab.id === activeTab)?.label;
+  const tabUnavailable = (tab: ComposerTab) => tab === "location" ||
+    (tab === "audience" && Boolean(destination)) ||
+    (tab === "destination" && !allowCommunityDestination) ||
+    (tab === "tags" && blockedPrivateShare);
+
+  const closeComposer = () => {
+    if (!submitPending.current && !isuploadingpost) onclose(false);
+  };
+
+  const openTab = (tab: ComposerTab) => {
+    if (tabUnavailable(tab) || isuploadingpost) return;
+    if (tab === "destination") setVisitedDestination(true);
+    setActiveTab(tab);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  };
+
+  const chooseDestination = (id: string) => {
+    if (id === destination) return;
+    setDestination(id);
+    setAnonymous(false);
+    settagsearch("");
+    settagresults([]);
+    setDestinationError("");
+  };
+
+  const removeMedia = (media: ComposerMedia) => {
+    if (mediaUrls.current.delete(media.reference)) URL.revokeObjectURL(media.reference);
+    setmedialist((previous) => previous.filter((item) => item.id !== media.id));
+    setEditingMedia((current) => current === media.id ? null : current);
+  };
+
+  const tagChips = taggedEntities.length > 0 && (
+    <div className="cl-pc-chips" aria-label="Selected tags">
+      {taggedEntities.map((entity) => (
+        <span className="cl-pc-chip" key={entity.entity_id}>
+          <TagIdentity entity={entity} size={20} />
+          <TagName entity={entity} size={12} />
+          <button type="button" className="cl-pc-icon-button" disabled={isuploadingpost}
+            onClick={() => removeTag(entity)} aria-label={"Remove tag: " + entity.display_name}>
+            <Icon n="close" s={14} />
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+
+  const destinationChoice = (id: string, name: string, hint: string, locked = false) => (
+    <label className="cl-pc-choice" data-selected={id === destination} key={id}>
+      <span className="cl-pc-choice-icon" aria-hidden="true"><Icon n={id ? "groups" : "home"} s={20} /></span>
+      <span className="cl-pc-choice-copy"><strong>{name}</strong><span className="cl-pc-meta">{hint}</span></span>
+      {locked ? <span className="cl-pc-choice-icon" role="img" aria-label="Fixed destination"><Icon n="lock" s={16} /></span>
+        : <input type="radio" name={modalId + "-destination"} checked={id === destination}
+            disabled={isuploadingpost || accessBlocked} onChange={() => chooseDestination(id)} />}
+    </label>
+  );
+
   return (
-    <Modal
-      component={
-        <div
-          aria-busy={isuploadingpost}
-          className={`div_modal_container cl-create-post-shell ${showDestination ? "cl-create-post-shell--destination" : ""} ${
-            toShare
-              ? "cl-create-post-shell--share"
-              : iswithImage
-                ? "cl-create-post-shell--media"
-                : ""
-          } ${
-            toShare
-              ? "tw-max-h-[600px]"
-              : iswithImage || showTagging || showPrivacy || showDestination
-                ? "tw-max-h-[600px]"
-                : "tw-max-h-[290px]"
-          }`}
-        >
-          {isuploadingpost && !toShare && (
-            <div
-              className="cl-create-post-loading"
-              role="status"
-              aria-label="Publishing post"
-            >
-              <div id="div_conversation_content_loader">
-                <motion.div
-                  animate={{
-                    rotate: -360,
-                  }}
-                  transition={{
-                    duration: 1,
-                    repeat: Infinity,
-                  }}
-                  id="div_loader_request_conv"
-                >
-                  <AiOutlineLoading3Quarters style={{ fontSize: "28px" }} />
-                </motion.div>
+    <Modal component={
+      <section className="cl-post-composer" role="dialog" aria-modal="true"
+        aria-labelledby={modalId + "-title"} aria-busy={isuploadingpost}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !isuploadingpost) { event.stopPropagation(); closeComposer(); }
+        }}>
+        <header className="cl-pc-header">
+          <div className="cl-pc-heading">
+            <span aria-hidden="true">{toShare ? <PiShareFat size={20} /> : <BsFileEarmarkPost size={18} />}</span>
+            <h2 id={modalId + "-title"}>{title}</h2>
+          </div>
+          <button type="button" className="cl-pc-icon-button" aria-label="Close composer"
+            disabled={isuploadingpost} onClick={closeComposer}>
+            <Icon n="close" s={19} />
+          </button>
+        </header>
+        <div ref={bodyRef} className="cl-pc-scroll thinscroller">
+          <div className="cl-pc-identity">
+            {anonymous
+              ? <span className="cl-pc-anonymous-avatar" aria-hidden="true"><Icon n="person_outline" s={21} /></span>
+              : <Avatar id={actor} name={actorName} size={36}
+                  src={activeEntity?.profile || authentication.user.profile}
+                  kind={activeEntity?.entity_type} />}
+            <div>
+              <strong>{anonymous ? "Anonymous member" : actorName}</strong>
+              <div className="cl-pc-summary">
+                {shownCommunity
+                  ? <span><Icon n="groups" s={14} />{shownCommunity.name}</span>
+                  : showTimeline && <span><Icon n="home" s={14} />Your timeline</span>}
+                {shownCommunity
+                  ? <span><Icon n={shownCommunity.is_private ? "lock" : "public"} s={13} />
+                      {shownCommunity.is_private ? "Members only" : "Public community"}</span>
+                  : !destination && <span>{activePrivacy.icon}{activePrivacy.label}</span>}
               </div>
+            </div>
+          </div>
+          {blockedPrivateShare && <p className="cl-pc-notice" role="status">Open the community to share this private post.</p>}
+          {destinationError && <p className="cl-pc-notice" role="status">{destinationError}</p>}
+          {isuploadingpost && (
+            <div className="cl-pc-progress" role="status" aria-label={toShare ? "Sharing post" : "Publishing post"}>
+              {toShare ? "Sharing…" : "Publishing…"}<progress max={100} aria-hidden="true" />
             </div>
           )}
-          <div id="div_modal_header">
-            <div className="div_modal_header_label">
-              {showDestination ? (
-                <button
-                  type="button"
-                  aria-label="Back to post"
-                  className="cl-community-destination-back"
-                  onClick={() => setShowDestination(false)}
-                >
-                  <Icon n="arrow_back" s={20} />
-                </button>
-              ) : toShare ? (
-                <PiShareFat style={{ fontSize: "22px" }} />
-              ) : (
-                <BsFileEarmarkPost style={{ fontSize: "20px" }} />
-              )}
-              <span className="span_modal_header_label tw-font-inter tw-text-[var(--text)]">
-                {showDestination
-                  ? "Post in"
-                  : toShare
-                    ? "Share Post"
-                    : "Create a Post"}
-              </span>
-            </div>
-            {allowCommunityDestination && !showDestination && (
-              <span
-                className="cl-community-destination-summary"
-                title={`Post in ${community?.name || "Your timeline"} · ${anonymous ? "Anonymous" : "My profile"}`}
-              >
-                Post in {community?.name || "Your timeline"} ·{" "}
-                {anonymous ? "Anonymous" : "My profile"}
-              </span>
-            )}
-          </div>
-          {/* thinscroller, not `scroller`: the latter renders a 10px bar with
-              a #f1f1f1 track, which on the dark theme showed up as a pale
-              strip drawn over the caption box's right edge. Every other
-              scroll area in this modal already uses thinscroller. */}
-          {showDestination ? (
-            <>
-              <section
-                className="cl-community-destination-page thinscroller"
-                aria-label="Post destination"
-              >
-                <p>Choose where to share this post.</p>
-                <label htmlFor="post-community-destination">Post in</label>
-                <select
-                  id="post-community-destination"
-                  disabled={
-                    isuploadingpost ||
-                    destinationsLoading ||
-                    Boolean(initialCommunity)
-                  }
-                  value={destination}
-                  onChange={(event) => {
-                    setDestination(event.target.value);
-                    setAnonymous(false);
-                    setAccessBlocked(false);
-                    setDestinationError("");
-                    setshowPrivacy(false);
-                  }}
-                >
-                  {!privateShareSource && (
-                    <option value="">Your timeline</option>
-                  )}
-                  {communities.map((card) => (
-                    <option key={card.entity_id} value={card.entity_id}>
-                      {card.name}
-                    </option>
-                  ))}
-                </select>
-                {community && (
-                  <>
-                    <label htmlFor="post-community-identity">Post as</label>
-                    <select
-                      id="post-community-identity"
-                      disabled={isuploadingpost}
-                      value={anonymous ? "anonymous" : "named"}
-                      onChange={(event) =>
-                        setAnonymous(event.target.value === "anonymous")
-                      }
-                    >
-                      <option value="named">
-                        {authentication.active_entity_context?.name ||
-                          "My profile"}
-                      </option>
-                      <option value="anonymous">Anonymous member</option>
-                    </select>
-                    <p>
-                      {community.is_private
-                        ? "Private community · Only members can see this post"
-                        : "Public community · Anyone can see this post"}
-                    </p>
-                  </>
-                )}
-              </section>
-              <div className="cl-create-post-actions">
-                <button
-                  type="button"
-                  className="btns_create_cancel"
-                  onClick={() => setShowDestination(false)}
-                >
-                  Done
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className="cl-create-post-body thinscroller tw-w-full tw-items-stretch tw-justify-start">
-              {privateShareSource && !allowCommunityDestination && (
-                <p className="tw-text-sm tw-text-left" role="status">
-                  Open the community to share this private post.
-                </p>
-              )}
-              {/* pr-[6px] reserves a gutter for the scrollbar. Without it the
-                track is drawn ON TOP of the caption box's rounded right edge
-                whenever this area scrolls, which it does as soon as a panel
-                or a link preview appears. */}
-              <div className="tw-w-full tw-flex-1 tw-min-h-0 tw-overflow-y-auto thinscroller tw-bg-transparent tw-flex tw-flex-col tw-gap-[12px] tw-items-stretch tw-pr-[6px]">
-                {/* Wrapped so #hashtags colour as they are typed. The textarea
-                  itself is untouched - same value, same handlers, same class -
-                  because the highlighting is painted behind it rather than
-                  replacing it. */}
-                <HashtagField value={mainpostcaption} inputRef={captionRef}>
-                  <textarea
-                    ref={captionRef}
-                    disabled={isuploadingpost}
-                    value={mainpostcaption}
-                    onChange={(e) => {
-                      setcreateposttext(e.target.value);
-                      setmainpostcaption(e.target.value);
-                    }}
-                    className="cl-create-post-textarea tw-font-inter thinscroller tw-font-Inter"
-                    placeholder="Type your caption"
-                  />
+          <section className={"cl-pc-panel cl-pc-panel--" + activeTab}
+            id={modalId + "-panel"} aria-label={activeTabLabel}>
+            {activeTab === "write" && <>
+              <div>
+                <label className="cl-pc-field-label" htmlFor={modalId + "-caption"}>
+                  {toShare ? "Add a caption" : "Write your post"}
+                  {toShare && <span className="cl-pc-meta"> (optional)</span>}
+                </label>
+                <HashtagField className="cl-pc-caption-field" value={mainpostcaption} inputRef={captionRef}>
+                  <textarea id={modalId + "-caption"} ref={captionRef} disabled={isuploadingpost}
+                    value={mainpostcaption} className="cl-pc-caption thinscroller"
+                    placeholder={toShare ? "Say something about this post…" : "What’s on your mind?"}
+                    onChange={(event) => {
+                      setcreateposttext(event.target.value);
+                      setmainpostcaption(event.target.value);
+                    }} />
                 </HashtagField>
-                {!toShare &&
-                  linkPreview.status === "ok" &&
-                  linkPreview.preview && (
-                    <LinkPreviewCard
-                      preview={linkPreview.preview}
-                      variant="composer"
-                      onRemove={linkPreview.dismiss}
-                    />
+              </div>
+              {tagChips}
+              {!toShare && linkPreview.status === "ok" && linkPreview.preview && (
+                <LinkPreviewCard preview={linkPreview.preview} variant="composer" onRemove={linkPreview.dismiss} />
+              )}
+              {toShare ? (
+                <div className="cl-pc-share">
+                  <h3>Post to share</h3>
+                  <PostItem isSharePreview={true} mp={originalPost} />
+                </div>
+              ) : (
+                <>
+                  <div className="cl-pc-media-grid" aria-label="Post attachments">
+                    {medialist.map((media) => (
+                      <PostMediaPreview key={media.id} media={media} disabled={isuploadingpost}
+                        editing={editingMedia === media.id}
+                        onEdit={() => setEditingMedia((current) => current === media.id ? null : media.id)}
+                        onRemove={() => removeMedia(media)} />
+                    ))}
+                    <button type="button" className={"cl-pc-add-media" + (isDraggingMedia ? " is-dragging" : "")}
+                      disabled={isuploadingpost} autoFocus={Boolean(withImage)} onClick={sendNonImageFilesProcess}
+                      aria-label="Add photo/video"
+                      {...mediaDragHandlers}>
+                      <span aria-hidden="true"><Icon n="add" s={24} /></span>
+                      {isDraggingMedia ? "Drop to attach" : "Add photo/video"}
+                    </button>
+                  </div>
+                  {editingAttachment && (
+                    <label className="cl-pc-media-caption">
+                      <span className="cl-pc-field-label">Caption for {editingAttachment.name}</span>
+                      <input type="text" autoFocus disabled={isuploadingpost} value={editingAttachment.caption}
+                        placeholder="Write a caption…" onChange={(event) => {
+                          const caption = event.target.value;
+                          setmedialist((previous) => previous.map((media) =>
+                            media.id === editingAttachment.id ? { ...media, caption } : media));
+                        }} />
+                    </label>
                   )}
-                {taggedEntities.length > 0 && (
-                  <div className="cl-tag-chips">
-                    {taggedEntities.map((entity) => (
-                      <span className="cl-tag-chip" key={entity.entity_id}>
-                        <Avatar
-                          id={entity.entity_id}
-                          entityId={entity.entity_id}
-                          name={entity.display_name}
-                          src={entity.profile ?? undefined}
-                          size={20}
-                          kind={entity.type}
-                          shape={entity.type === "user" ? "circle" : "rounded"}
-                        />
-                        <span className="cl-tag-chip__name">
-                          {entity.display_name}
+                </>
+              )}
+            </>}
+            {activeTab === "audience" && <>
+              <h3>Who can see this post?</h3>
+              <div className="cl-pc-choices" role="group" aria-label="Post audience">
+                {PRIVACY_OPTIONS.map((option) => (
+                  <label className="cl-pc-choice" data-selected={postPrivacy === option.value} key={option.value}>
+                    <span className="cl-pc-choice-icon" aria-hidden="true">{option.icon}</span>
+                    <span className="cl-pc-choice-copy"><strong>{option.label}</strong>
+                      <span className="cl-pc-meta">{option.hint}</span></span>
+                    <input type="radio" name={modalId + "-audience"} disabled={isuploadingpost}
+                      checked={postPrivacy === option.value} onChange={() => setpostPrivacy(option.value)} />
+                  </label>
+                ))}
+              </div>
+              {isPrivateProfile && postPrivacy === "public" &&
+                <p className="cl-pc-meta">Your profile is private, but this post will be visible to everyone.</p>}
+            </>}
+            {activeTab === "destination" && <>
+              <h3>Post in</h3>
+              {destinationsLoading ? <ComposerSkeleton /> : destinationsFailed ? (
+                <div className="cl-pc-empty" role="status">
+                  <strong>Couldn’t load your communities.</strong>
+                  <Btn type="button" size="sm" variant="outline" onClick={() => setDestinationRefresh((revision) => revision + 1)}>Retry</Btn>
+                </div>
+              ) : (
+                <div className="cl-pc-choices" role="group" aria-label="Post destination">
+                  {fixedDestination
+                    ? destinationChoice(destination, fixedDestination.name,
+                        fixedDestination.is_private ? "Private community" : "Public community", true)
+                    : <>
+                        {destinationChoice("", "Your timeline", "Post to your profile")}
+                        {availableDestinations.map((card) => destinationChoice(card.entity_id, card.name,
+                          card.is_private ? "Private community" : "Public community"))}
+                      </>}
+                  {destination && !community && !accessBlocked && (
+                    <p className="cl-pc-meta" role="status">You can’t post to this community right now.</p>
+                  )}
+                </div>
+              )}
+            </>}
+            {activeTab === "tags" && <>
+              <h3>Tags</h3>
+              <label className="cl-pc-search">
+                <Icon n="search" s={19} />
+                <input type="search" aria-label="Search people, pages, or bots" placeholder="Search people, pages, or bots"
+                  disabled={isuploadingpost} value={tagsearch} onChange={(event) => settagsearch(event.target.value)} />
+              </label>
+              {tagChips}
+              <div className="cl-pc-tag-results" aria-live="polite">
+                {istagsearching ? <ComposerSkeleton tags /> : tagresults.length > 0 ? (
+                  <div className="cl-pc-tag-list">
+                    {tagresults.map((entity) => (
+                      <label className="cl-pc-tag-row" key={entity.entity_id}>
+                        <TagIdentity entity={entity} size={32} />
+                        <span className="cl-pc-choice-copy">
+                          <strong><TagName entity={entity} size={14} /></strong>
+                          <span className="cl-pc-meta">@{entity.handle}</span>
                         </span>
-                        {entity.is_verified && (
-                          <RiVerifiedBadgeFill
-                            size={13}
-                            color="var(--brand)"
-                            style={{ flexShrink: 0 }}
-                          />
-                        )}
-                        <PageFlag realmType={entity.realm_type} size={12} />
-                        <BotFlag type={entity.type} size={12} />
-                        <button
-                          type="button"
-                          disabled={isuploadingpost}
-                          onClick={() => removeTag(entity)}
-                          title="Remove tag"
-                        >
-                          <FaXmark style={{ fontSize: "12px" }} />
-                        </button>
-                      </span>
+                        <input type="checkbox" disabled={isuploadingpost} checked={isTagged(entity)}
+                          onChange={() => toggleTag(entity)} />
+                      </label>
                     ))}
                   </div>
-                )}
-                {showPrivacy && !community && (
-                  <div className="cl-create-post-tagging">
-                    <span className="cl-text-caption tw-text-left tw-text-[var(--text-2)]">
-                      Who can see this post?
-                    </span>
-                    <div className="cl-post-privacy-options">
-                      {PRIVACY_OPTIONS.map((option) => (
-                        <button
-                          key={option.value}
-                          type="button"
-                          disabled={isuploadingpost}
-                          aria-pressed={postPrivacy === option.value}
-                          onClick={() => {
-                            setpostPrivacy(option.value);
-                            setshowPrivacy(false);
-                          }}
-                          className={`cl-post-privacy-option ${
-                            postPrivacy === option.value
-                              ? "cl-post-privacy-option--active"
-                              : ""
-                          }`}
-                        >
-                          <span className="cl-post-privacy-option__icon">
-                            {option.icon}
-                          </span>
-                          <span className="cl-post-privacy-option__text">
-                            <span className="cl-post-privacy-option__label">
-                              {option.label}
-                            </span>
-                            <span className="cl-post-privacy-option__hint">
-                              {option.hint}
-                            </span>
-                          </span>
-                          {postPrivacy === option.value && (
-                            <FaCheck
-                              style={{ fontSize: "13px", flexShrink: 0 }}
-                              color="var(--brand)"
-                            />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                    {isPrivateProfile && postPrivacy === "public" && (
-                      <span className="cl-text-caption tw-text-left tw-text-[var(--text-2)]">
-                        Your profile is private, but this post will be visible
-                        to everyone.
-                      </span>
-                    )}
-                  </div>
-                )}
-                {showTagging && (
-                  <div className="cl-create-post-tagging">
-                    <div className="cl-tag-search">
-                      <FaMagnifyingGlass style={{ fontSize: "14px" }} />
-                      <input
-                        autoFocus
-                        disabled={isuploadingpost}
-                        value={tagsearch}
-                        onChange={(e) => settagsearch(e.target.value)}
-                        placeholder="Search people, pages or bots to tag"
-                      />
-                    </div>
-                    <div className="cl-tag-results thinscroller">
-                      {istagsearching ? (
-                        <div className="cl-tag-loading">
-                          <motion.div
-                            animate={{ rotate: -360 }}
-                            transition={{ duration: 1, repeat: Infinity }}
-                            id="div_loader_tag_search"
-                          >
-                            <AiOutlineLoading3Quarters
-                              style={{ fontSize: "20px" }}
-                            />
-                          </motion.div>
-                        </div>
-                      ) : tagresults.length > 0 ? (
-                        tagresults.map((entity) => {
-                          const selected = isTagged(entity);
-                          return (
-                            <button
-                              type="button"
-                              key={entity.entity_id}
-                              disabled={isuploadingpost}
-                              onClick={() => toggleTag(entity)}
-                              className={`cl-tag-result ${
-                                selected ? "cl-tag-result--active" : ""
-                              }`}
-                            >
-                              <Avatar
-                                id={entity.entity_id}
-                                entityId={entity.entity_id}
-                                name={entity.display_name}
-                                src={entity.profile ?? undefined}
-                                size={34}
-                                kind={entity.type}
-                                shape={
-                                  entity.type === "user" ? "circle" : "rounded"
-                                }
-                              />
-                              <div className="cl-tag-result__meta">
-                                <span className="cl-tag-result__title">
-                                  <span className="cl-tag-result__name">
-                                    {entity.display_name}
-                                  </span>
-                                  {entity.is_verified && (
-                                    <RiVerifiedBadgeFill
-                                      size={14}
-                                      color="var(--brand)"
-                                      style={{ flexShrink: 0 }}
-                                    />
-                                  )}
-                                  <PageFlag
-                                    realmType={entity.realm_type}
-                                    size={14}
-                                  />
-                                  <BotFlag type={entity.type} size={14} />
-                                </span>
-                                <span className="cl-tag-result__handle">
-                                  {entity.type === "realm"
-                                    ? `${entity.handle}${
-                                        entity.realm_type
-                                          ? ` · ${entity.realm_type}`
-                                          : " · page"
-                                      }`
-                                    : `@${entity.handle}`}
-                                </span>
-                              </div>
-                              <span className="cl-tag-result__action">
-                                {selected ? (
-                                  <FaCheck style={{ fontSize: "13px" }} />
-                                ) : (
-                                  <FaPlus style={{ fontSize: "13px" }} />
-                                )}
-                              </span>
-                            </button>
-                          );
-                        })
-                      ) : (
-                        <div className="cl-tag-empty">
-                          {tagsearch.trim() === ""
-                            ? "Search for people, pages or bots to tag in this post"
-                            : "No results found"}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-                {iswithImage && (
-                  <div className="cl-create-post-attachments">
-                    {medialist.length > 0 ? (
-                      <div className="tw-w-full tw-flex tw-flex-col tw-gap-[10px]">
-                        {medialist
-                          .sort(function (a, b) {
-                            return a.id - b.id || a.name.localeCompare(b.name);
-                          })
-                          .map((mp: any) => {
-                            return (
-                              <PostMediaPreview
-                                key={mp.id}
-                                mp={mp}
-                                setmedialist={setmedialist}
-                              />
-                            );
-                          })}
-                        <div
-                          onClick={() => {
-                            sendNonImageFilesProcess();
-                          }}
-                          {...mediaDragHandlers}
-                          className={`cl-create-post-dropzone tw-w-full tw-select-none tw-cursor-pointer tw-flex tw-flex-1 tw-flex-row tw-gap-[12px] tw-min-h-[70px] tw-border-dashed tw-items-center tw-justify-center ${
-                            isDraggingMedia ? "tw-border-[var(--brand)]" : ""
-                          }`}
-                        >
-                          <MdAddToPhotos
-                            style={{ fontSize: "20px", color: "var(--text-2)" }}
-                          />
-                          <span className="cl-text-body tw-font-semibold tw-text-[var(--text-2)]">
-                            {isDraggingMedia
-                              ? "Drop to attach"
-                              : "Drag & drop a Photo or Video, or click to browse"}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div
-                        onClick={() => {
-                          sendNonImageFilesProcess();
-                        }}
-                        {...mediaDragHandlers}
-                        className={`cl-create-post-dropzone cl-create-post-dropzone--stacked tw-w-full tw-select-none tw-cursor-pointer tw-flex tw-flex-1 tw-flex-col tw-gap-[12px] tw-min-h-[220px] tw-border-dashed tw-items-center tw-justify-center ${
-                          isDraggingMedia ? "tw-border-[var(--brand)]" : ""
-                        }`}
-                      >
-                        <MdAddToPhotos
-                          style={{ fontSize: "60px", color: "var(--text-2)" }}
-                        />
-                        <span className="cl-text-body tw-font-semibold tw-text-[var(--text-2)]">
-                          {isDraggingMedia
-                            ? "Drop to attach"
-                            : "Drag & drop photos or videos here"}
-                        </span>
-                        {!isDraggingMedia && (
-                          <span className="cl-text-caption tw-font-normal tw-text-[var(--text-2)]">
-                            or click to browse
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-                {toShare && (
-                  <div className="cl-create-post-preview tw-w-full tw-max-h-[360px] tw-overflow-auto">
-                    <PostItem isSharePreview={true} mp={sharePreviewData} />
+                ) : (
+                  <div className="cl-pc-empty">
+                    <span className="cl-pc-empty-icon"><Icon n={tagsearch.trim() ? "search_off" : "person_search"} s={22} /></span>
+                    <strong>{tagsearch.trim() ? "No matches found" : "Find people to tag"}</strong>
+                    <span className="cl-pc-meta">{tagsearch.trim() ? "Try another name or @username." : "Search by name or @username."}</span>
                   </div>
                 )}
               </div>
-            </div>
-          )}
-          {!showDestination && (
-            <div className="cl-create-post-toolbar">
-              <button
-                onClick={() => {
-                  setcurrenttab("privacy");
-                  // Only one panel at a time - they share the composer's scroll
-                  // area, and stacking them pushes the caption box out of view.
-                  setshowTagging(false);
-                  if (!community) setshowPrivacy((prev) => !prev);
-                }}
-                title={
-                  community
-                    ? "Audience is determined by the community"
-                    : `Audience: ${activePrivacy.label}`
-                }
-                className={`cl-tag-toolbar-btn tw-border-none tw-bg-transparent tw-cursor-pointer tw-text-[var(--brand-700)] ${
-                  showPrivacy ? "cl-toolbar-btn--active" : ""
-                }`}
-              >
-                {/* The icon tracks the current audience (globe / group / lock)
-                  so the selection is readable without a text label - the
-                  toolbar is icon-only and has no room for one. */}
-                {activePrivacy.icon}
-              </button>
-              {allowCommunityDestination && (
-                <button
-                  type="button"
-                  aria-label="Post in"
-                  title={`Post in: ${community?.name || "Your timeline"}${anonymous ? " · Anonymous" : ""}`}
-                  disabled={isuploadingpost}
-                  className="cl-tag-toolbar-btn tw-text-[var(--brand)]"
-                  onClick={() => setShowDestination(true)}
-                >
-                  <Icon n="groups" s={24} />
-                </button>
-              )}
-              {!toShare && (
-                <button
-                  onClick={() => {
-                    setiswithImage(true);
-                  }}
-                  className="tw-border-none tw-bg-transparent tw-cursor-pointer tw-text-[var(--brand)]"
-                >
-                  <BiSolidImageAdd style={{ fontSize: "24px" }} />
-                </button>
-              )}
-              <button
-                onClick={() => {
-                  setcurrenttab("content");
-                }}
-                className="tw-border-none tw-bg-transparent tw-cursor-pointer tw-text-[var(--brand)]"
-              >
-                <BsFileEarmarkPost style={{ fontSize: "20px" }} />
-              </button>
-              <button
-                onClick={() => {
-                  setcurrenttab("tagging");
-                  setshowPrivacy(false);
-                  setshowTagging((prev) => !prev);
-                }}
-                title="Tag people or pages"
-                className={`cl-tag-toolbar-btn tw-relative tw-cursor-pointer tw-text-[var(--green)] ${
-                  showTagging ? "cl-toolbar-btn--active" : ""
-                }`}
-              >
-                <FaUserTag style={{ fontSize: "20px" }} />
-                {taggedEntities.length > 0 && (
-                  <span className="cl-tag-count">{taggedEntities.length}</span>
-                )}
-              </button>
-              <button
-                onClick={() => {
-                  setcurrenttab("mapfeedstatus");
-                }}
-                className="tw-border-none tw-bg-transparent tw-cursor-pointer tw-text-[var(--pink)]"
-              >
-                <BsPinMapFill style={{ fontSize: "18px" }} />
-              </button>
-            </div>
-          )}
-          {!showDestination && (
-            <div id="div_create_cancel_btns" className="cl-create-post-actions">
-              <button
-                disabled={
-                  isuploadingpost ||
-                  accessBlocked ||
-                  (Boolean(destination) && destinationsLoading) ||
-                  Boolean(privateShareSource && !allowCommunityDestination) ||
-                  (!toShare &&
-                    !mainpostcaption.trim() &&
-                    medialist.length === 0) ||
-                  Boolean(destination && !community)
-                }
-                className="btns_create_cancel"
-                onClick={() => {
-                  CreatePostProcess();
-                }}
-              >
-                {toShare ? (
-                  isuploadingpost ? (
-                    <div id="div_conversation_content_loader">
-                      <motion.div
-                        animate={{
-                          rotate: -360,
-                        }}
-                        transition={{
-                          duration: 1,
-                          repeat: Infinity,
-                        }}
-                        id="div_loader_share_conv"
-                      >
-                        <AiOutlineLoading3Quarters
-                          style={{ fontSize: "18px" }}
-                        />
-                      </motion.div>
-                    </div>
-                  ) : (
-                    "Share"
-                  )
-                ) : (
-                  "Create"
-                )}
-              </button>
-              <button
-                disabled={isuploadingpost}
-                className="btns_create_cancel"
-                onClick={() => {
-                  onclose(false);
-                }}
-              >
-                Cancel
-              </button>
-            </div>
-          )}
+            </>}
+          </section>
         </div>
-      }
-    />
+        <footer className="cl-pc-footer">
+          {shownCommunity && (
+            <label className="cl-pc-anonymous">
+              <input type="checkbox" disabled={isuploadingpost || accessBlocked} checked={anonymous}
+                onChange={(event) => setAnonymous(event.target.checked)} aria-label="Post anonymously" />
+              <strong>Post anonymously</strong>
+              <span className="cl-pc-meta">{anonymous ? "Anonymous member" : actorName}</span>
+            </label>
+          )}
+          <div className="cl-pc-footer-row">
+            <nav className="cl-pc-tabs" aria-label="Post settings">
+              {composerTabs.map((tab) => (
+                <button type="button" className="cl-pc-tab" key={tab.id} disabled={isuploadingpost || tabUnavailable(tab.id)}
+                  aria-label={tab.label} aria-current={activeTab === tab.id}
+                  aria-controls={modalId + "-panel"} onClick={() => openTab(tab.id)}>
+                  <span className="cl-pc-tab-icon">
+                    {tab.id === "audience" && !destination ? activePrivacy.icon
+                      : <Icon n={tab.id === "audience" && destination ? "lock" : tab.icon} s={19} />}
+                    {tab.id === "tags" && taggedEntities.length > 0 &&
+                      <span className="cl-pc-tag-count" aria-hidden="true">{taggedEntities.length}</span>}
+                  </span>
+                  <span>{tab.label}</span>
+                </button>
+              ))}
+            </nav>
+            <div className="cl-pc-actions">
+              <Btn type="button" size="md" variant="outline" disabled={isuploadingpost} onClick={closeComposer}>Cancel</Btn>
+              <Btn type="button" size="md" disabled={submitDisabled} onClick={CreatePostProcess}>
+                {toShare ? "Share" : "Post"}
+              </Btn>
+            </div>
+          </div>
+        </footer>
+      </section>
+    } />
   );
 }

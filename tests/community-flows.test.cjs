@@ -172,10 +172,12 @@ test('sharing supports community destination and anonymous identity', async () =
     sharePreviewData: { post_id: 'original' },
   }));
   fireEvent.click(screen.getByRole('button', { name: 'Post in' }));
-  await waitFor(() => assert.ok(screen.queryByRole('option', { name: 'Garden Club' })));
-  fireEvent.change(screen.getByLabelText('Post in'), { target: { value: 'destination' } });
-  fireEvent.change(screen.getByLabelText('Post as'), { target: { value: 'anonymous' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  fireEvent.click(await screen.findByRole('radio', { name: /Garden Club/ }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Post anonymously' }));
+  assert.equal(screen.getByRole('button', { name: 'Audience' }).disabled, true);
+  fireEvent.click(screen.getByRole('button', { name: 'Write' }));
+  assert.ok(screen.getByRole('heading', { name: 'Post to share' }));
+  assert.equal(screen.queryByRole('button', { name: 'Add photo/video' }), null);
   await waitFor(() => assert.equal(screen.getByRole('button', { name: 'Share', exact: true }).disabled, false));
   fireEvent.click(screen.getByRole('button', { name: 'Share', exact: true }));
   await waitFor(() => assert.equal(saves.length, 1));
@@ -185,13 +187,49 @@ test('sharing supports community destination and anonymous identity', async () =
   cleanup();
 });
 
+test('composer keeps its draft when settings replace the Write panel', async () => {
+  reset();
+  const screen = render(React.createElement(NewPostModal, { ...composerProps, community: undefined }));
+  try {
+    const caption = screen.getByRole('textbox', { name: 'Write your post' });
+    fireEvent.change(caption, { target: { value: 'Keep this draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Audience' }));
+    assert.equal(screen.queryByRole('textbox', { name: 'Write your post' }), null);
+    fireEvent.click(screen.getByRole('radio', { name: /Contacts only/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tags' }));
+    assert.ok(screen.getByText('Find people to tag'));
+    fireEvent.click(screen.getByRole('button', { name: 'Write' }));
+    assert.equal(screen.getByRole('textbox', { name: 'Write your post' }).value, 'Keep this draft');
+    assert.ok(screen.getByText('Contacts only'));
+  } finally { cleanup(); }
+});
+
+test('Post in reveals the timeline only after the final community page', async () => {
+  reset();
+  const list = api.listCommunities;
+  let finish;
+  api.listCommunities = ({ page }) => page === 1
+    ? Promise.resolve({ results: [], next: 'page=2' })
+    : new Promise(resolve => { finish = resolve; });
+  try {
+    const screen = render(React.createElement(NewPostModal, { ...composerProps, community: undefined }));
+    fireEvent.click(screen.getByRole('button', { name: 'Post in' }));
+    await waitFor(() => assert.equal(typeof finish, 'function'));
+    assert.ok(screen.getByRole('status', { name: 'Loading post destinations' }));
+    assert.equal(screen.queryByText('Your timeline'), null);
+    await act(async () => finish({ results: [community], next: null }));
+    assert.ok(screen.getByRole('radio', { name: /Your timeline/ }));
+    assert.ok(screen.getByRole('radio', { name: /Garden Club/ }));
+  } finally { api.listCommunities = list; cleanup(); }
+});
+
 test('other profile composers keep community destinations unavailable', async () => {
   reset();
   const { CommunityDestinationAllowed } = require('../src/app/reusables/CommunityPostScope.ts');
   const screen = render(React.createElement(CommunityDestinationAllowed.Provider, { value: false },
     React.createElement(NewPostModal, { ...composerProps, community: undefined, toShare: true,
       sharePreviewData: { post_id: 'private', community } })));
-  assert.equal(screen.queryByRole('button', { name: 'Post in' }), null);
+  assert.equal(screen.getByRole('button', { name: 'Post in' }).disabled, true);
   assert.ok(screen.getByText('Open the community to share this private post.'));
   assert.equal(screen.getByRole('button', { name: 'Share', exact: true }).disabled, true);
   cleanup();
@@ -425,10 +463,11 @@ test('community profile reuses the profile composer and opens Photo with a prote
   const screen = render(React.createElement(Profile));
   await waitFor(() => assert.ok(screen.queryByPlaceholderText('Share something with Garden Club…')));
   fireEvent.click(screen.getByRole('button', { name: 'Photo', exact: true }));
-  await waitFor(() => assert.ok(screen.queryByText('Drag & drop photos or videos here')));
+  const add = await screen.findByRole('button', { name: 'Add photo/video' });
+  assert.equal(document.activeElement, add);
   fireEvent.click(screen.getByRole('button', { name: 'Post in', exact: true }));
-  assert.equal(screen.getByLabelText('Post in').value, 'destination');
-  assert.equal(screen.getByLabelText('Post in').disabled, true);
+  assert.ok(await screen.findByRole('img', { name: 'Fixed destination' }));
+  assert.equal(screen.queryByRole('radio', { name: /Your timeline/ }), null);
   cleanup();
 });
 
@@ -491,15 +530,14 @@ test('uploaded covers render as images in the directory and profile', async () =
 test('anonymous composer submits exact destination and upload context before publication', async () => {
   reset(); files = [new dom.window.File(['photo'], 'photo.jpg', { type: 'image/jpeg' })];
   const screen = render(React.createElement(NewPostModal, { ...composerProps, withImage: true }));
-  assert.ok(screen.queryByRole('combobox', { name: 'Post in' }) === null);
   fireEvent.click(screen.getByRole('button', { name: 'Post in' }));
-  await waitFor(() => assert.ok(screen.queryByLabelText('Post as')));
-  fireEvent.change(screen.getByLabelText('Post as'), { target: { value: 'anonymous' } });
-  assert.equal(screen.queryByPlaceholderText('Type your caption'), null);
-  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-  fireEvent.change(screen.getByPlaceholderText('Type your caption'), { target: { value: 'A private contribution' } });
-  await act(async () => fireEvent.click(screen.getByText('Drag & drop photos or videos here')));
-  fireEvent.click(screen.getByText('Create'));
+  await screen.findByRole('img', { name: 'Fixed destination' });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Post anonymously' }));
+  assert.equal(screen.queryByRole('textbox', { name: 'Write your post' }), null);
+  fireEvent.click(screen.getByRole('button', { name: 'Write' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Write your post' }), { target: { value: 'A private contribution' } });
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Add photo/video' })));
+  fireEvent.click(screen.getByRole('button', { name: 'Post', exact: true }));
   await waitFor(() => assert.equal(saves.length, 1));
   assert.equal(saves[0].community_entity_id, 'destination'); assert.equal(saves[0].is_anonymous, true);
   assert.deepEqual(uploads[0][3], { community_entity_id: 'destination', is_anonymous: true });
@@ -514,13 +552,13 @@ test('publishing shows a modal loading status until the request completes', asyn
   requests.CreatePostRequest = () => new Promise(resolve => { complete = resolve; });
   try {
     const screen = render(React.createElement(NewPostModal, composerProps));
-    fireEvent.change(screen.getByPlaceholderText('Type your caption'), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Write your post' }), {
       target: { value: 'A community post' },
     });
-    await waitFor(() => assert.equal(screen.getByRole('button', { name: 'Create', exact: true }).disabled, false));
-    fireEvent.click(screen.getByRole('button', { name: 'Create', exact: true }));
+    await waitFor(() => assert.equal(screen.getByRole('button', { name: 'Post', exact: true }).disabled, false));
+    fireEvent.click(screen.getByRole('button', { name: 'Post', exact: true }));
     assert.ok(screen.getByRole('status', { name: 'Publishing post' }));
-    assert.equal(screen.getByRole('button', { name: 'Create', exact: true }).disabled, true);
+    assert.equal(screen.getByRole('button', { name: 'Post', exact: true }).disabled, true);
     await waitFor(() => assert.equal(typeof complete, 'function'));
     await act(async () => complete({ data: { status: true } }));
     assert.equal(screen.queryByRole('status', { name: 'Publishing post' }), null);
@@ -603,18 +641,18 @@ test('membership signals never retarget an anonymous draft to the timeline', asy
   reset();
   const screen = render(React.createElement(NewPostModal, composerProps));
   fireEvent.click(screen.getByRole('button', { name: 'Post in' }));
-  await waitFor(() => assert.equal(screen.getByLabelText('Post in').value, 'destination'));
-  fireEvent.change(screen.getByLabelText('Post as'), { target: { value: 'anonymous' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  await screen.findByRole('img', { name: 'Fixed destination' });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Post anonymously' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Write' }));
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Private draft' } });
   fireEvent.click(screen.getByRole('button', { name: 'Post in' }));
   await act(async () => document.dispatchEvent(new CustomEvent('community-changed', { detail: { realm_id: 'other-realm' } })));
-  assert.equal(screen.getByLabelText('Post in').value, 'destination');
+  assert.ok(await screen.findByRole('img', { name: 'Fixed destination' }));
   await act(async () => document.dispatchEvent(new CustomEvent('community-changed', { detail: { realm_id: 'realm' } })));
-  assert.equal(screen.getByLabelText('Post in').value, 'destination');
-  assert.equal(screen.getByLabelText('Post as').value, 'anonymous');
-  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-  assert.equal(screen.getByRole('button', { name: 'Create', exact: true }).disabled, true);
+  assert.ok(screen.getByRole('img', { name: 'Fixed destination' }));
+  assert.equal(screen.getByRole('checkbox', { name: 'Post anonymously' }).checked, true);
+  fireEvent.click(screen.getByRole('button', { name: 'Write' }));
+  assert.equal(screen.getByRole('button', { name: 'Post', exact: true }).disabled, true);
   cleanup();
 });
 
