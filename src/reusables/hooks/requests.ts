@@ -2996,26 +2996,30 @@ const GetMembersListInServer = (
     });
 };
 
-const GetFeedRequest = async (params: any) => {
-  const current_user_id = params.current_user_id;
-  const range = params.range;
-  const page = params.page;
-
+const GetFeedRequest = async ({ current_user_id, cursor, range, signal }: {
+  current_user_id: string;
+  cursor: string | null;
+  range: number;
+  signal: AbortSignal;
+}) => {
+  const token = localStorage.getItem("authtoken");
   const viewCache = await getAllViewCache(current_user_id);
 
-  return await Axios.post(
-    `${envs.USER_SERVICE_API}/api/newsfeed/default/?page=${page}&page_size=${range}`,
+  return await Axios.post<{ next: string | null; results: IPost[] }>(
+    `${envs.USER_SERVICE_API}/api/newsfeed/default/`,
     {
       viewcache: viewCache,
     },
     {
+      params: { pagination: "cursor", page_size: range, cursor },
+      signal,
       headers: {
-        "x-access-token": localStorage.getItem("authtoken"),
+        "x-access-token": token,
       },
     },
   )
     .then((response) => {
-      clearViewPosts();
+      if (Array.isArray(viewCache) && viewCache.length) void clearViewPosts();
       return response.data;
     })
     .catch((err) => {

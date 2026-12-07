@@ -1,11 +1,7 @@
-/* eslint-disable react-hooks/exhaustive-deps */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { GetFeedRequest } from "@/reusables/hooks/requests";
 import PostItem from "../profile/user/PostItem";
 import { AiOutlineLoading3Quarters } from "react-icons/ai";
-import { postsliststate } from "@/redux/actions/states";
-import { PaginationProp } from "@/reusables/vars/props";
 import { AuthenticationInterface, IPost } from "@/reusables/vars/interfaces";
 import { NewPostModal } from "@/app/widgets/modals/CreatePost/NewPostModal";
 import { useSelector } from "react-redux";
@@ -26,89 +22,109 @@ import { openStudioMoment } from "@/reusables/hooks/studio";
  * this scroller and simply scroll away instead of holding at the top.
  */
 function Feed({ sidebar }: { sidebar?: React.ReactNode }) {
-  const authentication: AuthenticationInterface = useSelector(
-    (state: any) => state.authentication,
+  const authentication = useSelector(
+    (state: { authentication: AuthenticationInterface }) => state.authentication,
   );
+  const entityId = authentication.active_entity_context?.id || authentication.user.entity_id;
+  return <FeedContent key={entityId} authentication={authentication} sidebar={sidebar} />;
+}
+
+function FeedContent({ authentication, sidebar }: {
+  authentication: AuthenticationInterface;
+  sidebar?: React.ReactNode;
+}) {
   const { theme } = useTheme();
+  const viewCacheEntityId = authentication.user.entity_id;
 
-  const [page, setpage] = useState<number>(1);
-  const [range] = useState<number>(20);
-  const [paginatedPosts, setpaginatedPosts] =
-    useState<PaginationProp<IPost>>(postsliststate);
-  const posts: IPost[] = paginatedPosts.results;
+  const [posts, setPosts] = useState<IPost[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState<"initial" | "more" | null>("initial");
+  const [pageError, setPageError] = useState<"expired" | "failed" | null>(null);
 
-  const [toggleNewPostModal, settoggleNewPostModal] = useState<any>({
+  const [toggleNewPostModal, settoggleNewPostModal] = useState({
     toggle: false,
     withImage: false,
   });
   const [createposttext, setcreateposttext] = useState<string>("");
-  const [postsIsLoaded, setpostsIsLoaded] = useState<boolean>(false);
+  const setComposerOpen = useCallback((toggle: boolean) => {
+    settoggleNewPostModal((previous) => ({ ...previous, toggle }));
+  }, []);
 
   const divcontentRef = useRef<HTMLDivElement | null>(null);
   const divlazyloaderRef = useRef<HTMLDivElement | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
 
-  const GetFeedProcess = () => {
-    GetFeedRequest({
-      current_user_id: authentication.user.entity_id,
-      page,
-      range,
-    })
-      .then((response) => {
-        setpostsIsLoaded(true);
-        setpaginatedPosts((prev) => {
-          const combinedList = [...prev.results, ...response.results];
-          const uniqueById = combinedList.filter(
-            (obj, index, self) =>
-              index === self.findIndex((t) => t.post_id === obj.post_id),
-          );
-          return { ...response, results: uniqueById };
-        });
-      })
-      .catch((err) => console.log(err));
-  };
-
-  useEffect(() => {
-    let currentView = false;
-    if (divcontentRef.current) {
-      divcontentRef.current.onscroll = () => {
-        if (divlazyloaderRef.current) {
-          const top = divlazyloaderRef.current.getBoundingClientRect().top;
-          const isVisible = top >= 0 && top <= window.innerHeight;
-          if (currentView != isVisible) {
-            currentView = isVisible;
-            if (currentView) setpage((prev) => prev + 1);
-          }
-        }
-      };
+  const loadPage = useCallback(async (cursor: string | null, restart = false) => {
+    if (requestRef.current && !restart) return;
+    requestRef.current?.abort();
+    const request = new AbortController();
+    requestRef.current = request;
+    setPageError(null);
+    setLoading(cursor === null ? "initial" : "more");
+    if (cursor === null) {
+      setPosts([]);
+      setNextCursor(null);
     }
-  }, []);
-
-  useEffect(() => {
-    GetFeedProcess();
-  }, [page]);
-
-  useEffect(() => {
-    const handler = (e: any) => {
-      if (e.detail) {
-        divcontentRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-        setTimeout(() => {
-          setpostsIsLoaded(false);
-          setpaginatedPosts(postsliststate);
-          setpage((prev) => {
-            if (prev === 1) {
-              GetFeedProcess();
-              return 1;
-            }
-            return 1;
-          });
-        }, 500);
+    try {
+      const response = await GetFeedRequest({
+        current_user_id: viewCacheEntityId, cursor, range: 20, signal: request.signal,
+      });
+      if (requestRef.current !== request) return;
+      setPosts((previous) => {
+        const byId = new Map(previous.map((post) => [post.post_id, post]));
+        for (const post of response.results) {
+          if (!byId.has(post.post_id)) byId.set(post.post_id, post);
+        }
+        return Array.from(byId.values());
+      });
+      const { next } = response;
+      setNextCursor(typeof next === "string" && next && next !== cursor ? next : null);
+    } catch (error) {
+      if (requestRef.current !== request) return;
+      const status = (error as { status?: number } | null)?.status;
+      setPageError(status === 410 ? "expired" : "failed");
+    } finally {
+      if (requestRef.current === request) {
+        requestRef.current = null;
+        setLoading(null);
       }
+    }
+  }, [viewCacheEntityId]);
+
+  useEffect(() => {
+    void loadPage(null);
+    return () => {
+      requestRef.current?.abort();
+      requestRef.current = null;
+    };
+  }, [loadPage]);
+
+  useEffect(() => {
+    const sentinel = divlazyloaderRef.current;
+    if (!sentinel || !nextCursor || loading || pageError) return;
+    let observing = true;
+    const observer = new IntersectionObserver((entries) => {
+      if (observing && entries.some((entry) => entry.isIntersecting)) void loadPage(nextCursor);
+    }, { root: divcontentRef.current, rootMargin: "0px 0px 400px 0px" });
+    observer.observe(sentinel);
+    return () => {
+      observing = false;
+      observer.disconnect();
+    };
+  }, [loadPage, loading, nextCursor, pageError, posts.length]);
+
+  useEffect(() => {
+    const handler = () => {
+      if (divcontentRef.current) {
+        divcontentRef.current.scrollTop = 0;
+      }
+      void loadPage(null, true);
     };
     window.addEventListener("broadcast_reload_feed", handler);
     return () => {
       window.removeEventListener("broadcast_reload_feed", handler);
     };
-  }, []);
+  }, [loadPage]);
 
   const activeAvatar = getActiveAvatar(authentication);
 
@@ -157,7 +173,7 @@ function Feed({ sidebar }: { sidebar?: React.ReactNode }) {
               otherEntityID={null}
               setcreateposttext={setcreateposttext}
               getpostprocess={() => {}}
-              onclose={settoggleNewPostModal}
+              onclose={setComposerOpen}
             />
           )}
 
@@ -276,7 +292,7 @@ function Feed({ sidebar }: { sidebar?: React.ReactNode }) {
             </div>
           </Card>
 
-          {paginatedPosts.results.length === 0 && postsIsLoaded && (
+          {posts.length === 0 && !loading && !pageError && (
             <Fragment>
               <Card
                 pad={20}
@@ -419,7 +435,7 @@ function Feed({ sidebar }: { sidebar?: React.ReactNode }) {
           )}
 
           {posts.length === 0
-            ? !postsIsLoaded
+            ? loading === "initial"
               ? Array.from({ length: 10 }, (_, i: number) => (
                   <Card
                     pad={10}
@@ -431,20 +447,24 @@ function Feed({ sidebar }: { sidebar?: React.ReactNode }) {
                   </Card>
                 ))
               : null
-            : posts.map((mp: IPost, i: number) => (
+            : posts.map((mp) => (
                 <Card
                   pad={10}
                   style={{ marginBottom: 8 }}
-                  key={i}
+                  key={mp.post_id}
                   className="cl-bleed tw-flex tw-justify-center"
                 >
-                  <PostItem key={i} isSharePreview={false} mp={mp} />
+                  <PostItem isSharePreview={false} mp={mp} />
                 </Card>
               ))}
 
-          {paginatedPosts.next && (
+          {posts.length > 0 && nextCursor && (
+            <div ref={divlazyloaderRef} style={{ height: 1 }} aria-hidden="true" />
+          )}
+          {posts.length > 0 && loading === "more" && (
             <div
-              ref={divlazyloaderRef}
+              role="status"
+              aria-label="Loading more posts"
               style={{
                 display: "flex",
                 justifyContent: "center",
@@ -456,6 +476,16 @@ function Feed({ sidebar }: { sidebar?: React.ReactNode }) {
                 className="cl-spin"
                 style={{ fontSize: 22 }}
               />
+            </div>
+          )}
+          {pageError && (
+            <div style={{ padding: 16, textAlign: "center" }}>
+              <Btn
+                variant="outline"
+                onClick={() => void loadPage(pageError === "expired" ? null : nextCursor)}
+              >
+                {pageError === "expired" ? "Refresh feed" : "Try again"}
+              </Btn>
             </div>
           )}
         </div>
