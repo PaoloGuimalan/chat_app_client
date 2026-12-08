@@ -47,6 +47,7 @@ Module._load = function (name, parent, isMain) {
   if (name === "@/reusables/design") return { Card: plain, Btn: button, Icon: () => null, useTheme: () => ({ theme: "light" }) };
   if (name === "@/reusables/design/primitives2") return { Avatar: () => null };
   if (name === "@/reusables/hooks/reusable") return { getActiveAvatar: () => ({}) };
+  if (name === "@/app/reusables/ProfileComposerContent") return { __esModule: true, default: () => null };
   if (name === "../profile/user/PostItem") return { __esModule: true, default: ({ mp }) => React.createElement("span", null, mp.post_id) };
   if (name.includes("Banner") || name.includes("MomentsBoard") || name.includes("PostItemLoader")) {
     return { __esModule: true, default: () => null };

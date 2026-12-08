@@ -492,6 +492,8 @@ export interface IPost {
   entity_reaction_is_anonymous?: boolean | null;
   score: IPostScore;
   is_saved: boolean;
+  /** The save total is included with Scenes. */
+  saves_count?: number;
   is_shared: boolean;
   file_type: string;
   caption: string;
@@ -506,7 +508,7 @@ export interface IPost {
   expires_at?: string | null;
   /**
    * Kind-specific settings: a thought's `mood`, a moment's `allow_replies`;
-   * and for a moment encoded on the device (the app's editor) what it was
+   * and for a Scene or a Moment encoded in an editor, what it was
    * made from, whether it has sound, its poster (the still every tile shows)
    * and its length. See IMomentMediaDetails.
    */

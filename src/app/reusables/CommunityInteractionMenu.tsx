@@ -12,25 +12,19 @@ import "@/styles/community-interaction.css";
 /** One identity preference for this post's reactions, comments and replies. */
 export default function CommunityInteractionMenu({
   post,
+  scene = false,
 }: {
   post: Pick<IPost, "post_id" | "community">;
+  scene?: boolean;
 }) {
   const authentication = useSelector(
     (state: { authentication: AuthenticationInterface }) => state.authentication,
   );
-  if (!authentication.auth || !post.community ||
-      (post.community.is_private && !post.community.is_member)) return null;
-  return <MemberInteractionMenu post={post} authentication={authentication} />;
-}
+  if (!authentication.auth) return null;
+  const canSwitch = post.community && (!post.community.is_private || post.community.is_member);
+  if (!canSwitch && !scene) return null;
 
-function MemberInteractionMenu({ post, authentication }: {
-  post: Pick<IPost, "post_id" | "community">;
-  authentication: AuthenticationInterface;
-}) {
   const actor = authentication.active_entity_context?.id ?? authentication.user.entity_id;
-  const [anonymous, setAnonymous] = useCommunityInteractionIdentity(actor, post.post_id);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const portalRoot = useScopedPortalRoot(trigger);
   const avatar = getActiveAvatar(authentication);
   const fullName = authentication.user.fullName;
   const profileName = authentication.active_entity_context?.is_switched
@@ -38,21 +32,36 @@ function MemberInteractionMenu({ post, authentication }: {
     : [fullName?.firstName, fullName?.middleName, fullName?.lastName]
       .filter(part => part && part !== "N/A").join(" ");
   const name = profileName || avatar.name || "My profile";
-  const profileAvatar = <Avatar id={actor} name={name} src={avatar.src} size={24} />;
+  const profileAvatar = <Avatar id={actor} name={name} src={avatar.src} size={scene ? 26 : 24} />;
+  return canSwitch
+    ? <MemberInteractionMenu actor={actor} postId={post.post_id} name={name} profileAvatar={profileAvatar} scene={scene} />
+    : <span className="cl-scene-identity-static" title={name}>{profileAvatar}</span>;
+}
+
+function MemberInteractionMenu({ actor, postId, name, profileAvatar, scene }: {
+  actor: string;
+  postId: string;
+  name: string;
+  profileAvatar: React.ReactNode;
+  scene: boolean;
+}) {
+  const [anonymous, setAnonymous] = useCommunityInteractionIdentity(actor, postId);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const portalRoot = useScopedPortalRoot(trigger);
 
   return (
-    <DropdownMenu.Root key={`${actor}:${post.post_id}`} modal={false}>
+    <DropdownMenu.Root key={`${actor}:${postId}`} modal={false}>
       <DropdownMenu.Trigger asChild>
         <button
           ref={trigger}
           type="button"
-          className="cl-community-interaction-trigger"
+          className={`cl-community-interaction-trigger${scene ? " cl-scene-identity-trigger" : ""}`}
           aria-label={`Interact as ${anonymous ? "Anonymous" : name}`}
           title="Interact as"
           onClick={event => event.stopPropagation()}
         >
-          {anonymous ? <AnonymousAvatar size={24} /> : profileAvatar}
-          <Icon n="expand_more" s={14} c="var(--text-3)" />
+          {anonymous ? <AnonymousAvatar size={scene ? 26 : 24} /> : profileAvatar}
+          <Icon n="expand_more" s={14} c={scene ? "currentColor" : "var(--text-3)"} />
         </button>
       </DropdownMenu.Trigger>
       {portalRoot && (

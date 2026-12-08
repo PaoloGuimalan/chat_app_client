@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { GetPostPreviewRequest } from "@/reusables/hooks/requests";
 import {
@@ -8,6 +8,7 @@ import {
   IPost,
 } from "@/reusables/vars/interfaces";
 import PostPreviewModal from "@/app/tabs/profile/user/PostPreviewModal";
+import PostItem from "@/app/tabs/profile/user/PostItem";
 import { NewPostModal } from "@/app/widgets/modals/CreatePost/NewPostModal";
 import BrokenLink from "@/app/reusables/catchers/BrokenLink";
 import PageLoader from "@/app/reusables/loaders/PageLoader";
@@ -30,16 +31,21 @@ import { useTheme } from "@/reusables/design";
  * The modal surfaces are unaffected - `asPage` defaults to false.
  */
 function PostPage() {
-  const { postID } = useParams();
+  const { postID, sceneId } = useParams();
+  const requestedPostId = sceneId ?? postID;
   const navigate = useNavigate();
+  const location = useLocation();
   const { theme } = useTheme();
   const authentication: AuthenticationInterface = useSelector(
     (state: any) => state.authentication,
   );
+  const actor = authentication.active_entity_context?.id || authentication.user.entity_id;
+  const requestScope = `${actor}:${requestedPostId ?? ""}:${sceneId !== undefined}`;
 
   const [post, setPost] = useState<IPost | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isBroken, setIsBroken] = useState(false);
+  const [loadedScope, setLoadedScope] = useState("");
   const [toggleNewPostModal, setToggleNewPostModal] = useState<any>({
     toggle: false,
     withImage: false,
@@ -48,16 +54,17 @@ function PostPage() {
   useEffect(() => {
     let cancelled = false;
 
-    if (!postID) {
+    if (!requestedPostId) {
       setIsBroken(true);
       setIsLoaded(true);
+      setLoadedScope(requestScope);
       return;
     }
 
     setIsLoaded(false);
     setIsBroken(false);
 
-    GetPostPreviewRequest({ postID })
+    GetPostPreviewRequest({ postID: requestedPostId })
       .then((result: IPost | null) => {
         if (cancelled) return;
 
@@ -72,22 +79,25 @@ function PostPage() {
         // references stripped, so they are caught by their own flags rather
         // than by the request failing.
         const unavailable =
-          !result || (result as any).deleted_at || (result as any).is_archived;
+          !result || result.deleted_at || result.is_archived ||
+          (sceneId !== undefined && result.content_type !== "scene");
 
         if (unavailable) setIsBroken(true);
         else setPost(result);
         setIsLoaded(true);
+        setLoadedScope(requestScope);
       })
       .catch(() => {
         if (cancelled) return;
         setIsBroken(true);
         setIsLoaded(true);
+        setLoadedScope(requestScope);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [postID]);
+  }, [requestedPostId, requestScope, sceneId]);
 
   // The layout's close control belongs to the modal shape; as a page it means
   // "leave this post". Falls through to the feed when there is no history - a
@@ -95,6 +105,11 @@ function PostPage() {
   const close = () => {
     if (window.history.length > 1) navigate(-1);
     else navigate("/");
+  };
+
+  const closeScene = () => {
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate(location.state?.sceneBackTo || "/", { replace: true });
   };
 
   return (
@@ -127,12 +142,19 @@ function PostPage() {
         />
       )}
 
-      {!isLoaded ? (
+      {!isLoaded || loadedScope !== requestScope ? (
         <PageLoader />
       ) : isBroken || !post ? (
         <BrokenLink
           label="Link is broken."
           secondaryLabel="This post may have been removed, or you may not have access to it."
+        />
+      ) : post.content_type === "scene" ? (
+        <PostItem
+          key={post.post_id}
+          isSharePreview={false}
+          mp={post}
+          sceneViewer={{ back: closeScene, focusComments: location.state?.focusSceneComments === true }}
         />
       ) : (
         <PostPreviewModal

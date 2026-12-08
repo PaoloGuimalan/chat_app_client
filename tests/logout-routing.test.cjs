@@ -39,10 +39,11 @@ function mount(initialPath, signedIn = true) {
   const authentication = { auth: signedIn, user: {
     entity_id: 'manager', isVerified: true, isComplete: true,
   } };
-  const store = createStore((state = { authentication, alerts: [], screensizelistener: { W: 1200, H: 800 } }, action) =>
-    action.type === 'SET_AUTHENTICATION'
-      ? { ...state, authentication: action.payload.authentication }
-      : state);
+  const store = createStore((state = { authentication, alerts: [], screensizelistener: { W: 1200, H: 800 } }, action) => {
+    if (action.type === 'SET_AUTHENTICATION') return { ...state, authentication: action.payload.authentication };
+    if (action.type === 'ALERT') return { ...state, alerts: [...state.alerts, action.payload.alerts] };
+    return state;
+  });
   const requests = fs.readFileSync(path.join(sourceRoot, 'reusables/hooks/requests.ts'), 'utf8');
   const start = requests.indexOf('const LogoutRequest =');
   const end = requests.indexOf('\n/**', start);
@@ -55,11 +56,13 @@ function mount(initialPath, signedIn = true) {
   const App = evaluate(fs.readFileSync(path.join(sourceRoot, 'App.tsx'), 'utf8'), {
     './app/main/Home': { __esModule: true, default: logoutButton },
     './app/tabs/profile/ProfileContainer': { __esModule: true, default: () => React.createElement('div', null, 'Public profile', signedIn && logoutButton()) },
+    './app/tabs/feed/PostPage': stub('Public Scene'),
     './app/conference/ConferenceContainer': { __esModule: true, default: logoutButton },
     './app/auth/Login': stub('Login screen'), './app/auth/Register': stub('Register'),
     './app/auth/Verification': { __esModule: true, default: logoutButton },
     './app/auth/Setup': { __esModule: true, default: logoutButton },
-    './app/main/Splash': stub('Loading'), './app/widgets/Alert': stub('Alert'),
+    './app/main/Splash': stub('Loading'),
+    './app/widgets/Alert': { __esModule: true, default: ({ al }) => React.createElement('p', null, al.content) },
     './app/legal/PolicyPage': stub('Policy'), './app/legal/DeleteAccount': stub('Delete'),
     './app/legal/Support': stub('Support'),
     './reusables/hooks/requests': { AuthCheck() {} },
@@ -67,7 +70,7 @@ function mount(initialPath, signedIn = true) {
     './redux/types': {
       SET_PATHNAME_LISTENER: 'PATH', SET_SCREEN_SIZE_LISTENER: 'SIZE', SET_MUTATE_ALERTS: 'ALERT',
     },
-    './reusables/hooks/studio': { consumeStudioMomentNotice() {} },
+    './reusables/hooks/studio': evaluate(fs.readFileSync(path.join(sourceRoot, 'reusables/hooks/studio.ts'), 'utf8'), {}),
     './reusables/hooks/realmAccessRecovery': evaluate(fs.readFileSync(path.join(sourceRoot, 'reusables/hooks/realmAccessRecovery.ts'), 'utf8'), {}),
     './reusables/hooks/env_configs': { __esModule: true, default: {} },
     './reusables/routing/profilePaths': profilePaths,
@@ -93,6 +96,23 @@ test('logout always replaces the current route with login, without a profile or 
     assert.equal(localStorage.getItem('authtoken'), null);
     view.unmount();
   }
+});
+
+test('Studio Scene notices render on a community return while Moment notices stay on Home', () => {
+  const sceneKey = 'chatterloop:studio:scene-shared';
+  const momentKey = 'chatterloop:studio:moment-shared';
+  const receipt = { version: 1, entityId: 'manager', destination: 'webapp', createdAt: Date.now() };
+  window.sessionStorage.setItem(sceneKey, JSON.stringify({ ...receipt, pending: true }));
+  window.sessionStorage.setItem(momentKey, JSON.stringify(receipt));
+
+  const community = mount('/communities/garden');
+  assert.ok(community.getByText('Your Scene was submitted for approval.'));
+  assert.equal(community.queryByText('Your Moment is live for 24 hours.'), null);
+  community.unmount();
+
+  const home = mount('/');
+  assert.equal(home.queryByText('Your Scene was submitted for approval.'), null);
+  assert.ok(home.getByText('Your Moment is live for 24 hours.'));
 });
 
 // The user removed this route and explicitly excluded its legacy assertion.

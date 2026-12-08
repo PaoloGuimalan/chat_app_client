@@ -40,6 +40,7 @@ function PostOptions({
   onFinish,
   onError,
   onTaggingChange,
+  saveAction,
 }: {
   post: IPost;
   onProcess: () => void;
@@ -47,6 +48,8 @@ function PostOptions({
   onError: () => void;
   /** The tags left after one was removed, so the post can redraw "is with". */
   onTaggingChange?: (tagging: ITagging[]) => void;
+  /** Scenes use the same save state for the rail and options menu. */
+  saveAction?: { toggle: () => void; pending: boolean };
 }) {
   const authentication: AuthenticationInterface = useSelector(
     (state: any) => state.authentication,
@@ -93,6 +96,7 @@ function PostOptions({
   const communityAuthored = post.community != null && post.entity?.id === post.community.entity_id;
   const canArchiveCommunity = communityAuthored && communityActions?.can_archive_community_posts === true;
   const canTakeDown = !isOwnPost && !communityAuthored && communityActions?.can_take_down_posts === true && (post.approval ?? 1) === 1;
+  const isSaved = saveAction ? post.is_saved : postState.is_saved;
 
   // Tags are entity-keyed, so acting as a page means the PAGE's tag.
   const tagging = (post.tagging ?? []).filter(tag =>
@@ -270,10 +274,10 @@ function PostOptions({
             <div role="separator" style={{ borderTop: "1px solid var(--border)", margin: "5px 0" }} />
           </>}
           {!postState.is_archived &&
-            (!postState.is_saved ? (
+            (!isSaved ? (
               <button
-                disabled={isSaving}
-                onClick={SavePostProcess}
+                disabled={saveAction?.pending ?? isSaving}
+                onClick={saveAction?.toggle ?? SavePostProcess}
                 className="cl-post-options-button tw-items-center cl-text-caption tw-flex tw-gap-[2px] tw-cursor-pointer tw-p-[7px] tw-font-Inter tw-border-none tw-rounded-sm tw-bg-transparent"
               >
                 <IoBookmark
@@ -284,8 +288,8 @@ function PostOptions({
               </button>
             ) : (
               <button
-                disabled={isSaving}
-                onClick={UnsavePostProcess}
+                disabled={saveAction?.pending ?? isSaving}
+                onClick={saveAction?.toggle ?? UnsavePostProcess}
                 className="cl-post-options-button tw-items-center cl-text-caption tw-flex tw-gap-[2px] tw-cursor-pointer tw-p-[7px] tw-font-Inter tw-border-none tw-rounded-sm tw-bg-transparent"
               >
                 <GoBookmarkSlashFill
@@ -388,9 +392,9 @@ function PostOptions({
           }
           setisOptionsToggled(!isOptionsToggled);
         }}
-        className="tw-w-[25px] tw-h-[20px] tw-border-none tw-bg-transparent tw-cursor-pointer"
+        className={post.content_type === "scene" ? "cl-scene-kebab" : "tw-w-[25px] tw-h-[20px] tw-border-none tw-bg-transparent tw-cursor-pointer"}
       >
-        <BsThreeDots style={{ fontSize: "17px", color: "var(--text)" }} />
+        <BsThreeDots style={{ fontSize: "17px", color: post.content_type === "scene" ? "currentColor" : "var(--text)" }} />
       </button>
       {isReportOpen && (
         <ReportModal

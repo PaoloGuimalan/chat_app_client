@@ -56,7 +56,8 @@ Module._load = function (request, parent, isMain) {
   if (request === 'react-redux')
     return { useSelector: fn => fn({ authentication: auth, emojilist: [], screensizelistener: { W: 1200, H: 900 } }) };
   if (request === 'react-router-dom')
-    return { useNavigate: () => () => { }, useLocation: () => ({ pathname: previewPath, search: '' }), useSearchParams: () => [new URLSearchParams(), () => {}] };
+    return { useNavigate: () => () => { }, useLocation: () => ({ pathname: previewPath, search: '', hash: '' }), useSearchParams: () => [new URLSearchParams(), () => {}],
+      Link: ({ to, state, ...props }) => React.createElement('a', { href: to, ...props }) };
   if (request === 'framer-motion')
     return { useInView: () => inView, motion: new Proxy({}, { get: (_, tag) => ({ children, ...props }) => React.createElement(tag, { className: props.className }, children) }) };
   if (request === '@/reusables/design')
@@ -140,6 +141,31 @@ test('embedded readonly review content shares the review surface while ordinary 
     assert.equal(card.textContent.includes('A contribution'), true);
     assert.equal(document.querySelector('[aria-label="React"]'), null);
   }
+});
+
+test('embedded Scenes use the video card and a Scene viewer mounts the stock comments alongside it', () => {
+  const scene = post({
+    content_type: 'scene',
+    is_saved: true,
+    saves_count: 2,
+    score: { comments_count: 3, shares_count: 4 },
+    references: [{ reference: '/video.mp4', reference_media_type: 'video/mp4' }],
+    details: { duration_ms: 24000, has_audio: true, poster: { url: '/poster.jpg' } },
+  });
+  const shared = new JSDOM(render(PostItem, { mp: scene, isSharePreview: true })).window.document;
+  assert.equal(shared.querySelector('.cl-scene-card header').textContent.includes('Alice Member'), true);
+  assert.equal(shared.querySelector('video').getAttribute('poster'), '/poster.jpg');
+  assert.equal(shared.querySelector('video').getAttribute('src'), '/video.mp4');
+  assert.equal(shared.querySelector('a[aria-label="Open Scene"]').getAttribute('href'), '/scenes/post');
+  assert.equal(shared.querySelector('button[aria-label="Unsave Scene, 2 saves"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(shared.querySelector('button[aria-label="Comments, 3 comments"]').textContent, '3');
+  assert.ok(shared.querySelector('.cl-scene-identity-static'));
+
+  const viewer = new JSDOM(render(PostItem, { mp: scene, isSharePreview: false, sceneViewer: { back() {} } })).window.document;
+  assert.ok(viewer.querySelector('.cl-scene-layout > .cl-scene-card video'));
+  const comments = viewer.querySelector('.cl-scene-layout > aside[aria-label="Comments"]');
+  assert.ok(comments.querySelector('button[aria-label="Back to previous view"]'));
+  assert.ok(comments.querySelector('textarea[placeholder="Write a comment..."]'));
 });
 test('pending user, page and anonymous review cards render before engagement scores exist', () => {
   const pageAuthor = { id: 'page-author', type: 'realm', details: { name: 'Garden Page', slug: 'garden-page' } };

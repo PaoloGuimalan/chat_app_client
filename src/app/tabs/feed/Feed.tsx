@@ -9,10 +9,8 @@ import PostItemLoader from "@/app/reusables/loaders/PostItemLoader";
 import ServerBanner from "./banners/ServerBanner";
 import PagesBanner from "./banners/PagesBanner";
 import { Btn, Card, Icon, useTheme } from "@/reusables/design";
-import { Avatar } from "@/reusables/design/primitives2";
-import { getActiveAvatar } from "@/reusables/hooks/reusable";
+import ProfileComposerContent from "@/app/reusables/ProfileComposerContent";
 import MomentsBoard from "../moments/MomentsBoard";
-import { openStudioMoment } from "@/reusables/hooks/studio";
 
 /**
  * `sidebar` renders to the RIGHT of the 680px column, inside this component's
@@ -126,7 +124,6 @@ function FeedContent({ authentication, sidebar }: {
     };
   }, [loadPage]);
 
-  const activeAvatar = getActiveAvatar(authentication);
 
   return (
     <div
@@ -181,115 +178,13 @@ function FeedContent({ authentication, sidebar }: {
           <MomentsBoard />
 
           <Card pad={14} className="cl-bleed" style={{ marginBottom: 8 }}>
-            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              <Avatar
-                id={authentication.user.userID}
-                entityId={
-                  authentication.active_entity_context?.id ??
-                  authentication.user.entity_id
-                }
-                name={activeAvatar.name}
-                src={activeAvatar.src}
-                size={42}
-              />
-              <input
-                type="text"
-                placeholder="Share something with your loop…"
-                value={createposttext}
-                onFocus={() =>
-                  settoggleNewPostModal({ toggle: true, withImage: false })
-                }
-                onChange={(e) => setcreateposttext(e.target.value)}
-                style={{
-                  flex: 1,
-                  height: 42,
-                  border: "none",
-                  outline: "none",
-                  background: "var(--input)",
-                  padding: "0 16px",
-                  borderRadius: 21,
-                  color: "var(--text)",
-                  fontSize: "var(--fs-body)",
-                }}
-              />
-            </div>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 4,
-                marginTop: 10,
-                paddingTop: 10,
-                borderTop: "1px solid var(--border)",
-              }}
-            >
-              <button
-                onClick={() =>
-                  settoggleNewPostModal({ toggle: true, withImage: true })
-                }
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  height: 34,
-                  padding: "0 12px",
-                  border: "none",
-                  background: "transparent",
-                  borderRadius: "var(--r-sm)",
-                  cursor: "pointer",
-                  color: "var(--text-2)",
-                  fontSize: "var(--fs-body-sm)",
-                  fontWeight: 600,
-                }}
-                onMouseEnter={(e) =>
-                  (e.currentTarget.style.background = "var(--surface-hover)")
-                }
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.background = "transparent")
-                }
-              >
-                <Icon n="image" s={20} c="var(--green)" />
-                Photo
-              </button>
-              <button
-                onClick={openStudioMoment}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  height: 34,
-                  padding: "0 12px",
-                  border: "none",
-                  background: "transparent",
-                  borderRadius: "var(--r-sm)",
-                  cursor: "pointer",
-                  color: "var(--text-2)",
-                  fontSize: "var(--fs-body-sm)",
-                  fontWeight: 600,
-                }}
-                onMouseEnter={(e) =>
-                  (e.currentTarget.style.background = "var(--surface-hover)")
-                }
-                onMouseLeave={(e) =>
-                  (e.currentTarget.style.background = "transparent")
-                }
-              >
-                <Icon n="timelapse" s={20} c="var(--brand)" />
-                Moment
-              </button>
-              <Btn
-                size="sm"
-                style={{
-                  marginLeft: "auto",
-                  opacity: createposttext.trim() ? 1 : 0.7,
-                }}
-                onClick={() =>
-                  settoggleNewPostModal({ toggle: true, withImage: false })
-                }
-              >
-                Post
-              </Btn>
-            </div>
+            <ProfileComposerContent
+              placeholder="Share something with your loop…"
+              value={createposttext}
+              onChange={setcreateposttext}
+              onOpen={(withImage) => settoggleNewPostModal({ toggle: true, withImage })}
+              showStudio
+            />
           </Card>
 
           {posts.length === 0 && !loading && !pageError && (

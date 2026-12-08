@@ -458,11 +458,11 @@ test('private profile immediately clears after membership loss and does not refe
   assert.equal(feedCalls, before); cleanup();
 });
 
-test('community profile reuses the profile composer and opens Photo with a protected destination', async () => {
+test('community profile reuses the profile composer and opens Photos/Videos with a protected destination', async () => {
   reset();
   const screen = render(React.createElement(Profile));
   await waitFor(() => assert.ok(screen.queryByPlaceholderText('Share something with Garden Club…')));
-  fireEvent.click(screen.getByRole('button', { name: 'Photo', exact: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Photos/Videos', exact: true }));
   const add = await screen.findByRole('button', { name: 'Add photo/video' });
   assert.equal(document.activeElement, add);
   fireEvent.click(screen.getByRole('button', { name: 'Post in', exact: true }));

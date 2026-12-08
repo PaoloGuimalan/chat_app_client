@@ -35,12 +35,14 @@ function SharePostButton({
   onAddToMoment,
   iconSize = 25,
   className,
+  count,
 }: {
   onShareToFeed: () => void;
   onSendInMessage: () => void;
   onAddToMoment?: () => void;
   iconSize?: number;
   className?: string;
+  count?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<CSSProperties>({});
@@ -114,13 +116,14 @@ function SharePostButton({
         onClick={() => setOpen((prev) => !prev)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="Share"
+        aria-label={count === undefined ? "Share" : `Share, ${count} ${count === 1 ? "share" : "shares"}`}
         className={
           className ??
           "cl-feed-card__action tw-bg-transparent tw-flex tw-flex-1 tw-justify-center tw-items-center tw-border-0 tw-w-[40px] tw-h-[30px] tw-cursor-pointer tw-rounded-[5px]"
         }
       >
-        <PiShareFat style={{ fontSize: `${iconSize}px`, color: "var(--text-2)" }} />
+        <PiShareFat style={{ fontSize: `${iconSize}px`, color: count === undefined ? "var(--text-2)" : "currentColor" }} />
+        {count !== undefined && <span aria-hidden="true">{count}</span>}
       </button>
       {portalRoot &&
         createPortal(

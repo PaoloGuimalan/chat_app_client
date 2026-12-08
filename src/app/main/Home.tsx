@@ -626,6 +626,7 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
                   because a static first segment outscores a dynamic one - the
                   same reason /settings and /contacts coexist with it. */}
                 <Route path="/post/:postID" element={<PostPage />} />
+                <Route path="/scenes/:sceneId" element={<PostPage />} />
                 <Route path="/post/:postID/edit" element={<PostEditPage />} />
                 {/* Where an invite's notification, push and email lead. Static
                   first segment, so never mistaken for a username. */}

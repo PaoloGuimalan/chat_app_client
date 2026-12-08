@@ -24,12 +24,12 @@ import PostOptions from "./PostOptions";
 import { IoMdClose } from "react-icons/io";
 import { timeSince } from "@/reusables/hooks/reusable";
 import PostPrivacyIcon from "@/app/reusables/PostPrivacyIcon";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import LoadedPostItem from "./LoadedPostItem";
 import { motion } from "framer-motion";
 import PostEmojis from "@/app/reusables/PostEmojis";
 import { BiLike } from "react-icons/bi";
-import { LiaComment } from "react-icons/lia";
+import { PiChatCircle } from "react-icons/pi";
 import SharePostButton from "./SharePostButton";
 import SendPostModal from "@/app/widgets/modals/CreatePost/SendPostModal";
 import CreateMomentModal from "@/app/tabs/moments/CreateMomentModal";
@@ -80,6 +80,7 @@ function PostPreviewModal({
   );
   const emojilist: Emoji[] = useSelector((state: any) => state.emojilist);
   const navigate = useNavigate();
+  const location = useLocation();
   const canInteract = authentication.auth &&
     (!post.community?.is_private || post.community.is_member);
 
@@ -527,7 +528,7 @@ function PostPreviewModal({
                 )}
               </button>}
               <button className="cl-feed-card__action tw-bg-transparent tw-flex tw-flex-1 tw-justify-center tw-items-center tw-border-0 tw-w-[40px] tw-h-[30px] tw-cursor-pointer tw-rounded-[5px]">
-                <LiaComment
+                <PiChatCircle
                   style={{ fontSize: "25px", color: "var(--text-2)" }}
                 />
               </button>
@@ -609,6 +610,9 @@ function PostPreviewModal({
   );
 
   const available = communityAccessible && !(post.community && post.approval != null && post.approval !== 1 && !post.read_only);
+  if (available && post.content_type === "scene" && !post.read_only && !post.is_archived && !post.deleted_at) {
+    return <Navigate to={`/scenes/${encodeURIComponent(post.post_id)}`} state={{ sceneBackTo: location.pathname + location.search + location.hash }} />;
+  }
   const content = available ? shell : <div className="cl-community-panel">This post is unavailable. <button onClick={onClose}>Close</button></div>;
   return asPage ? content : <Modal component={content} />;
 }

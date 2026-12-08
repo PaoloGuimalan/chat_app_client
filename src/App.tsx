@@ -18,8 +18,9 @@ import {
   SET_MUTATE_ALERTS,
 } from "./redux/types";
 import { consumeRealmRevocationNotice } from "./reusables/hooks/realmAccessRecovery";
-import { consumeStudioMomentNotice } from "./reusables/hooks/studio";
+import { consumeStudioMomentNotice, consumeStudioSceneNotice } from "./reusables/hooks/studio";
 import ProfileContainer from "./app/tabs/profile/ProfileContainer";
+import PostPage from "./app/tabs/feed/PostPage";
 import { AuthenticationInterface } from "./reusables/vars/interfaces";
 import Setup from "./app/auth/Setup";
 import ConferenceContainer from "./app/conference/ConferenceContainer";
@@ -46,16 +47,21 @@ function App() {
   const scrollDivAlerts = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!authentication.auth || location !== "/") return;
+    if (!authentication.auth) return;
     const entityId =
       authentication.active_entity_context?.id || authentication.user.entity_id;
     if (!entityId) return;
-    const content = consumeStudioMomentNotice(entityId);
-    if (content)
+    const messages = [
+      location === "/" ? consumeStudioMomentNotice(entityId) : null,
+      consumeStudioSceneNotice(entityId),
+    ];
+    for (const content of messages) {
+      if (!content) continue;
       dispatch({
         type: SET_MUTATE_ALERTS,
         payload: { alerts: { type: "success", content } },
       });
+    }
   }, [
     authentication.auth,
     authentication.active_entity_context?.id,
@@ -176,6 +182,7 @@ function App() {
         <Route path="/terms" element={<PolicyPage documentType="terms" />} />
         <Route path="/delete-account" element={<DeleteAccount />} />
         <Route path="/support" element={<Support />} />
+        {authentication.auth === false && <Route path="/scenes/:sceneId" element={<PostPage />} />}
         <Route
           path="/*"
           element={

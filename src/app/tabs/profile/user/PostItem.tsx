@@ -12,7 +12,7 @@ import {
   useHashtagNavigation,
 } from "@/reusables/hooks/hashtags";
 import { BiLike } from "react-icons/bi";
-import { LiaComment } from "react-icons/lia";
+import { PiArrowLeft, PiChatCircle } from "react-icons/pi";
 import { BsFileEarmarkExcel, BsPinMap } from "react-icons/bs";
 import {
   AuthenticationInterface,
@@ -36,7 +36,9 @@ import FittedPostMedia from "./FittedPostMedia";
 import VideoPlayer from "@/app/reusables/VideoPlayer";
 import { motion, useInView } from "framer-motion";
 import PostEmojis from "@/app/reusables/PostEmojis";
-import { GetPostPreviewRequest, GetReactionTotalRequest } from "@/reusables/hooks/requests";
+import { GetPostPreviewRequest, GetReactionTotalRequest, SavePostRequest, UnsavePostRequest } from "@/reusables/hooks/requests";
+import { notifyRequestError } from "@/reusables/hooks/errormessages";
+import SceneCard from "@/app/tabs/scenes/SceneCard";
 import PostComment from "@/app/widgets/items/PostComment";
 import FeedReasonBanner from "@/app/reusables/FeedReasonBanner";
 import CachedImage from "@/app/reusables/cachers/CachedImage";
@@ -57,12 +59,14 @@ function PostItem({
   mp,
   show_archived,
   embedded = false,
+  sceneViewer,
 }: {
   isSharePreview: boolean;
   mp: IPost;
   show_archived?: boolean;
   /** Review/archive cards already provide their own outer surface. */
   embedded?: boolean;
+  sceneViewer?: { back: () => void; focusComments?: boolean };
 }) {
   const authentication: AuthenticationInterface = useSelector(
     (state: any) => state.authentication,
@@ -85,7 +89,13 @@ function PostItem({
   const [emojiLoading, setemojiLoading] = useState<boolean>(false);
   const [postState, setpostState] = useState<IPost>(mp);
   const readOnly = postState.read_only === true;
-  const canInteract = !readOnly && authentication.auth &&
+  const isScene = postState.content_type === "scene";
+  const [sceneCaptionExpanded, setSceneCaptionExpanded] = useState(false);
+  const [sceneSavePending, setSceneSavePending] = useState(false);
+  const saveRequest = useRef(false);
+  const sceneThread = useRef<HTMLDivElement>(null);
+  const priorSceneReaction = useRef<string | null>(null);
+  const canInteract = !readOnly && authentication.auth === true &&
     (!postState.community?.is_private || postState.community.is_member);
   const communityAccessible = useCommunityPostAccess(postState, setpostState);
   usePostUpdate(mp, patch => setpostState(previous => ({ ...previous, ...patch })));
@@ -154,7 +164,8 @@ function PostItem({
     }
   }, [postState]);
 
-  const onProcessEmojiSelection = (emoji_id: string) => {
+  const onProcessEmojiSelection = (emoji_id: string | null) => {
+    if (isScene) priorSceneReaction.current = postState.entity_reaction;
     settoggleEmojis(false);
     setemojiLoading(true);
     setpostState((prev: IPost) => ({
@@ -167,13 +178,19 @@ function PostItem({
     setemojiLoading(false);
 
     if (!isReactionProcessed) {
-      setpostState(mp);
+      if (isScene) setpostState((previous) => ({ ...previous, entity_reaction: priorSceneReaction.current }));
+      else setpostState(mp);
 
       return;
     }
 
     RefreshReactionTotalsProcess();
-    if (postState.community) GetPostPreviewRequest({ postID: postState.post_id }).then(result => setpostState(result)).catch(() => { });
+    if (postState.community) {
+      GetPostPreviewRequest({ postID: postState.post_id }).then((result: IPost) => {
+        if (isScene) setpostState((previous) => ({ ...previous, entity_reaction_is_anonymous: result.entity_reaction_is_anonymous }));
+        else setpostState(result);
+      }).catch(() => { });
+    }
   };
 
   /**
@@ -206,7 +223,7 @@ function PostItem({
   });
 
   useEffect(() => {
-    if (readOnly) { sessionStartTimeRef.current = null; return; }
+    if (readOnly || !authentication.auth) { sessionStartTimeRef.current = null; return; }
     const isInNewsfeed = location.pathname === "/";
     if (!isOwnPost || isInNewsfeed) {
       if (isInView) {
@@ -231,7 +248,7 @@ function PostItem({
         });
       }
     }
-  }, [authentication.user.entity_id, author, isInView, isOwnPost, postState, location, readOnly]);
+  }, [authentication.auth, authentication.user.entity_id, author, isInView, isOwnPost, postState, location, readOnly]);
 
   if (!communityAccessible || postState.deleted_at || (!show_archived && postState.is_archived) ||
       (!readOnly && postState.community && postState.approval != null && postState.approval !== 1)) {
@@ -247,8 +264,130 @@ function PostItem({
     );
   }
 
-  return (
-    <div ref={ref} className="cl-post-item-shell tw-w-full tw-relative">
+  const refreshSceneShareTotal = () => {
+    if (!isScene) return;
+    GetPostPreviewRequest({ postID: postState.post_id }).then((result: IPost) =>
+      setpostState((previous) => ({
+        ...previous,
+        score: { ...previous.score, shares_count: result.score?.shares_count ?? 0 },
+      })),
+    ).catch(() => {});
+  };
+
+  const toggleSceneSave = async () => {
+    if (!canInteract || saveRequest.current) return;
+    const saved = !postState.is_saved;
+    const token = localStorage.getItem("authtoken");
+    saveRequest.current = true;
+    setSceneSavePending(true);
+    try {
+      await (saved ? SavePostRequest : UnsavePostRequest)(postState.post_id);
+      if (token !== localStorage.getItem("authtoken")) return;
+      setpostState((previous) => ({
+        ...previous,
+        is_saved: saved,
+        saves_count: Math.max(0, (previous.saves_count ?? 0) + (saved ? 1 : -1)),
+      }));
+      const latest: IPost | null = await GetPostPreviewRequest({ postID: postState.post_id }).catch(() => null);
+      if (latest && token === localStorage.getItem("authtoken")) {
+        setpostState((previous) => ({
+          ...previous,
+          is_saved: latest.is_saved,
+          saves_count: latest.saves_count ?? previous.saves_count,
+        }));
+      }
+    } catch (error) {
+      if (token === localStorage.getItem("authtoken")) {
+        notifyRequestError(error, saved ? "We couldn't save that post." : "We couldn't remove that post from saved.");
+      }
+    } finally {
+      saveRequest.current = false;
+      setSceneSavePending(false);
+    }
+  };
+
+  const sceneSave = { toggle: toggleSceneSave, pending: sceneSavePending };
+  const postHeader = (
+    <div className={`tw-w-full tw-flex tw-gap-[7px] ${isScene ? "tw-items-start" : "tw-items-center"}`}>
+      <div className={`tw-w-[35px] tw-h-[35px] tw-mr-[10px]${isScene ? " tw-shrink-0" : ""}`}>
+        {postAuthorAvatar(35)}
+      </div>
+      <div className="tw-flex tw-flex-1 tw-min-w-0 tw-flex-col tw-items-start tw-gap-[2px]">
+        <div className="tw-text-left tw-flex tw-flex-wrap tw-items-baseline">
+          <span
+            style={{ cursor: author ? "pointer" : "default" }}
+            className="cl-feed-card__title tw-break-keep cl-text-body tw-font-semibold tw-select-none tw-border-solid tw-border-transparent tw-border-[0px] tw-border-b-[1px]"
+            onClick={() => {
+              if (!author) return;
+              if (author.type === "realm") {
+                navigate(author.details.type === "community"
+                  ? communityProfilePath({ slug: author.details.slug, realm_id: author.details.realm_id || author.details.id })
+                  : `/${author.details.slug}`);
+                return;
+              }
+              navigate(`/${author.details.username}`);
+            }}
+          >
+            <ContributionName entity={author} />
+          </span>
+          &nbsp;
+          {postState.content_type === "profile" && (
+            <span className="cl-text-body">changed profile picture</span>
+          )}
+          {postState.content_type === "cover_photo" && (
+            <span className="cl-text-body">changed cover photo</span>
+          )}
+          &nbsp;
+          <PostDestination post={postState} />
+        </div>
+        <span className="cl-text-caption">
+          <PostPrivacyIcon community={postState.community} status={postState.privacy_status} />
+          {dateposted}
+          {(postState.is_edited || postState.updated_at) && <span className="cl-post-edited" title={postState.updated_at ? `Edited ${new Date(postState.updated_at).toLocaleString()}` : "Edited"}>· Edited</span>}
+        </span>
+      </div>
+      {authentication.auth && !readOnly && (
+        <PostOptions
+          post={postState}
+          saveAction={isScene ? sceneSave : undefined}
+          onTaggingChange={(tagging) =>
+            setpostState((prev) => ({ ...prev, tagging }))
+          }
+          onProcess={() => {
+            setisProcessing(true);
+          }}
+          onFinish={(type: string) => {
+            switch (type) {
+              case "deleted":
+                setpostState((prev) => ({
+                  ...prev,
+                  deleted_at: true,
+                  deleted_by: true,
+                }));
+                break;
+              case "archived":
+                setpostState((prev) => ({ ...prev, is_archived: true }));
+                break;
+              case "unarchived":
+                setpostState((prev) => ({ ...prev, is_archived: false }));
+                setisProcessing(false);
+                setisRestored(true);
+                break;
+              default:
+                setisProcessing(false);
+                break;
+            }
+          }}
+          onError={() => {
+            setisProcessing(false);
+          }}
+        />
+      )}
+    </div>
+  );
+
+  const statusOverlays = (
+    <>
       {isProcessing && (
         <OverlayLoader className="cl-feed-card__overlay tw-absolute tw-w-full tw-h-full tw-opacity-[0.8] tw-z-[5] tw-flex tw-items-center tw-justify-center tw-rounded-md" />
       )}
@@ -258,6 +397,138 @@ function PostItem({
           className="cl-feed-card__overlay tw-absolute tw-w-full tw-h-full tw-opacity-[0.8] tw-z-[5] tw-flex tw-items-center tw-justify-center tw-rounded-md"
         />
       )}
+    </>
+  );
+  const shareModals = (
+    <>
+      {toggleAddToMoment && (
+        <CreateMomentModal
+          sharedPost={postState}
+          onClose={() => { settoggleAddToMoment(false); refreshSceneShareTotal(); }}
+        />
+      )}
+      {toggleSendPostModal && (
+        <SendPostModal
+          postID={postState.post_id}
+          onClose={() => { settoggleSendPostModal(false); refreshSceneShareTotal(); }}
+        />
+      )}
+      {toggleNewPostModal.toggle && (
+        <NewPostModal
+          toShare={true}
+          sharePreviewData={postState}
+          withImage={toggleNewPostModal.withImage}
+          profileInfo={{
+            id: authentication.user.userID,
+            entityID: authentication.user.entity_id,
+            username: authentication.user.username,
+          }}
+          otherEntityID={null}
+          setcreateposttext={() => { }}
+          getpostprocess={refreshSceneShareTotal}
+          onclose={settoggleNewPostModal}
+        />
+      )}
+    </>
+  );
+  const comments = (
+    <PostComment
+      community={postState.community}
+      post_id={postState.post_id}
+      parent_id={null}
+      autoFocusComposer={sceneViewer?.focusComments}
+      realtime
+      onPostReaction={RefreshReactionTotalsProcess}
+      onCommentCountChange={(delta) =>
+        setpostState((previous) => ({
+          ...previous,
+          score: {
+            ...previous.score,
+            comments_count: Math.max(0, (previous.score?.comments_count ?? 0) + delta),
+          },
+        }))
+      }
+    />
+  );
+
+  if (isScene) {
+    const openComments = () => {
+      if (sceneViewer) {
+        sceneThread.current?.scrollIntoView({ block: "nearest" });
+        sceneThread.current?.querySelector("textarea")?.focus();
+      } else {
+        navigate(`/scenes/${encodeURIComponent(postState.post_id)}`, {
+          state: { sceneBackTo: location.pathname + location.search + location.hash, focusSceneComments: true },
+        });
+      }
+    };
+    const collapsible = postState.caption.length > 100 || postState.caption.split("\n").length > 3;
+    return (
+      <div
+        ref={ref}
+        className={`cl-post-item-shell tw-w-full tw-relative${sceneViewer ? " cl-scene-layout" : ""}`}
+      >
+        {statusOverlays}
+        {shareModals}
+        {!sceneViewer && !isSharePreview && mp.feed_reason && (
+          <div className="cl-scene-feed-reason"><FeedReasonBanner reason={mp.feed_reason} /></div>
+        )}
+        <SceneCard
+          key={postState.references[0]?.reference}
+          post={postState}
+          header={postHeader}
+          viewer={Boolean(sceneViewer)}
+          visible={isInView}
+          canInteract={canInteract}
+          onComment={openComments}
+          caption={
+            <>
+              <span
+                className="cl-scene-caption-copy cl-text-body"
+                data-expanded={collapsible ? sceneCaptionExpanded : undefined}
+                {...hashtagHandlers}
+                dangerouslySetInnerHTML={{ __html: captionHtml }}
+              />
+              {collapsible && (
+                <button className="cl-scene-caption-toggle cl-text-caption" type="button" aria-expanded={sceneCaptionExpanded}
+                  onClick={() => setSceneCaptionExpanded((value) => !value)}>
+                  {sceneCaptionExpanded ? "Less" : "More"}
+                </button>
+              )}
+            </>
+          }
+          share={{
+            toFeed: () => settoggleNewPostModal({ toggle: true, withImage: false }),
+            inMessage: () => settoggleSendPostModal(true),
+            toMoment: () => settoggleAddToMoment(true),
+          }}
+          save={sceneSave}
+          reaction={{
+            count: total_reactions,
+            pending: emojiLoading,
+            onStart: onProcessEmojiSelection,
+            onFinish: onSuccessEmojiSelection,
+          }}
+        />
+        {sceneViewer && (
+          <aside ref={sceneThread} className="cl-scene-layout__comments" aria-label="Comments">
+            <h1 className="cl-scene-layout__heading">
+              <button className="cl-scene-layout__back" type="button" onClick={sceneViewer.back} aria-label="Back to previous view">
+                <PiArrowLeft size={23} aria-hidden="true" />
+              </button>
+              Comments
+            </h1>
+            <div className="cl-scene-layout__thread">{comments}</div>
+          </aside>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div ref={ref} className="cl-post-item-shell tw-w-full tw-relative">
+      {statusOverlays}
+      {shareModals}
       {minimizedCaption !== null && (
         <div
           style={{
@@ -279,81 +550,7 @@ function PostItem({
           {!isSharePreview && mp.feed_reason && (
             <FeedReasonBanner reason={mp.feed_reason} />
           )}
-          <div className="tw-w-full tw-flex tw-items-center tw-gap-[7px]">
-            <div className="tw-w-[35px] tw-h-[35px] tw-mr-[10px]">
-              {postAuthorAvatar(35)}
-            </div>
-            <div className="tw-flex tw-flex-1 tw-min-w-0 tw-flex-col tw-items-start tw-gap-[2px]">
-              <div className="tw-text-left tw-flex tw-flex-wrap tw-items-baseline">
-                <span
-                  style={{ cursor: author ? "pointer" : "default" }}
-                  className="cl-feed-card__title tw-break-keep cl-text-body tw-font-semibold tw-select-none tw-border-solid tw-border-transparent tw-border-[0px] tw-border-b-[1px]"
-                  onClick={() => {
-                    if (!author) return;
-                    if (author.type === "realm") {
-                      navigate(author.details.type === "community"
-                        ? communityProfilePath({ slug: author.details.slug, realm_id: author.details.realm_id || author.details.id })
-                        : `/${author.details.slug}`);
-                      return;
-                    }
-                    navigate(`/${author.details.username}`);
-                  }}
-                >
-                  <ContributionName entity={author} />
-                </span>
-                &nbsp;
-                {postState.content_type === "profile" && (
-                  <span className="cl-text-body">changed profile picture</span>
-                )}
-                {postState.content_type === "cover_photo" && (
-                  <span className="cl-text-body">changed cover photo</span>
-                )}
-                &nbsp;
-                <PostDestination post={postState} />
-              </div>
-              <span className="cl-text-caption">
-                <PostPrivacyIcon community={postState.community} status={postState.privacy_status} />
-                {dateposted}
-                {(postState.is_edited || postState.updated_at) && <span className="cl-post-edited" title={postState.updated_at ? `Edited ${new Date(postState.updated_at).toLocaleString()}` : "Edited"}>· Edited</span>}
-              </span>
-            </div>
-            {authentication.auth && !readOnly && (
-              <PostOptions
-                post={postState}
-                onTaggingChange={(tagging) =>
-                  setpostState((prev) => ({ ...prev, tagging }))
-                }
-                onProcess={() => {
-                  setisProcessing(true);
-                }}
-                onFinish={(type: string) => {
-                  switch (type) {
-                    case "deleted":
-                      setpostState((prev) => ({
-                        ...prev,
-                        deleted_at: true,
-                        deleted_by: true,
-                      }));
-                      break;
-                    case "archived":
-                      setpostState((prev) => ({ ...prev, is_archived: true }));
-                      break;
-                    case "unarchived":
-                      setpostState((prev) => ({ ...prev, is_archived: false }));
-                      setisProcessing(false);
-                      setisRestored(true);
-                      break;
-                    default:
-                      setisProcessing(false);
-                      break;
-                  }
-                }}
-                onError={() => {
-                  setisProcessing(false);
-                }}
-              />
-            )}
-          </div>
+          {postHeader}
           <div
             className={`tw-w-full tw-flex tw-flex-col tw-items-center tw-gap-[10px] tw-min-h-[35px] tw-justify-center`}
           >
@@ -750,7 +947,7 @@ function PostItem({
                               </button>
                             )}
                             <button className="cl-feed-card__action tw-bg-transparent tw-flex tw-flex-1 tw-justify-center tw-items-center tw-border-0 tw-w-[40px] tw-h-[30px] tw-cursor-pointer tw-rounded-[5px]">
-                              <LiaComment
+                              <PiChatCircle
                                 style={{
                                   fontSize: "25px",
                                   color: "var(--text-2)",
@@ -794,33 +991,7 @@ function PostItem({
                             : "custom:tw-overflow-y-auto"
                         }
                       >
-                        <PostComment
-                          community={postState.community}
-                          post_id={postState.post_id}
-                          parent_id={null}
-                          // Inside the card's OPENED modal, not on the card
-                          // itself - the feed renders many of these and only
-                          // this branch is mounted, so exactly one post is
-                          // ever streaming at a time.
-                          realtime
-                          // The comment section holds the post's stream (it
-                          // is the one child mounted on every full-post
-                          // surface), so a reaction on the POST is reported
-                          // back up to here, where the post state lives.
-                          onPostReaction={RefreshReactionTotalsProcess}
-                          onCommentCountChange={(delta) =>
-                            setpostState((prev) => ({
-                              ...prev,
-                              score: {
-                                ...prev.score,
-                                comments_count: Math.max(
-                                  0,
-                                  (prev.score?.comments_count ?? 0) + delta,
-                                ),
-                              },
-                            }))
-                          }
-                        />
+                        {comments}
                       </div>
                     </div>
                     {/* <div className="tw-h-[15px]" /> */}
@@ -941,34 +1112,6 @@ function PostItem({
               postState.references.map((mpu: any, i: number) => {
                 return <LoadedPostItem key={i} postID={mpu.reference} readOnly={readOnly} />;
               })}
-            {toggleAddToMoment && (
-              <CreateMomentModal
-                sharedPost={postState}
-                onClose={() => settoggleAddToMoment(false)}
-              />
-            )}
-            {toggleSendPostModal && (
-              <SendPostModal
-                postID={postState.post_id}
-                onClose={() => settoggleSendPostModal(false)}
-              />
-            )}
-            {toggleNewPostModal.toggle && (
-              <NewPostModal
-                toShare={true}
-                sharePreviewData={postState}
-                withImage={toggleNewPostModal.withImage}
-                profileInfo={{
-                  id: authentication.user.userID,
-                  entityID: authentication.user.entity_id,
-                  username: authentication.user.username,
-                }}
-                otherEntityID={null}
-                setcreateposttext={() => { }}
-                getpostprocess={() => { }}
-                onclose={settoggleNewPostModal}
-              />
-            )}
           </div>
           {!readOnly && !isSharePreview && !postState.is_archived && (
             <div className="tw-w-full tw-flex tw-flex-col tw-items-center tw-gap-[0px] tw-justify-center">
@@ -1082,7 +1225,7 @@ function PostItem({
                   }}
                   className="cl-feed-card__action tw-bg-transparent tw-flex tw-flex-1 tw-justify-center tw-items-center tw-border-0 tw-w-[40px] tw-h-[30px] tw-cursor-pointer tw-rounded-[5px]"
                 >
-                  <LiaComment
+                  <PiChatCircle
                     style={{ fontSize: "25px", color: "var(--text-2)" }}
                   />
                 </button>

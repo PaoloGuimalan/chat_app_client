@@ -1,5 +1,6 @@
 .cl-profile-composer-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   margin-top: 8px;
@@ -7,7 +8,7 @@
   border-top: 1px solid var(--border);
 }
 
-.cl-profile-composer-actions > button:first-child {
+.cl-profile-composer-media {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -22,6 +23,6 @@
   font-weight: 600;
 }
 
-.cl-profile-composer-actions > button:first-child:hover {
+.cl-profile-composer-media:hover {
   background: var(--surface-hover);
 }

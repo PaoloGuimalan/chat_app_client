@@ -38,6 +38,9 @@ export default function EditPost({ post, onClose, asPage = false }: { post: IPos
   const current = useRef({ dirty, saving });
   current.current = { dirty, saving };
   const canEditMedia = editablePostMedia(post);
+  const fixedMediaTitle = post.content_type === "scene" ? "Scene video"
+    : post.content_type === "profile" ? "Profile photo"
+    : post.content_type === "cover_photo" ? "Cover photo" : null;
   const canSave = dirty && (Boolean(caption.trim()) || media.length > 0);
   const entity = contributionAuthor(post);
   const author = entity?.details;
@@ -104,7 +107,7 @@ export default function EditPost({ post, onClose, asPage = false }: { post: IPos
     busy.current = true; setSaving(true); setError("");
     abort.current = new AbortController();
     try {
-      const fresh = media.filter(item => item.file && !uploads.current.has(item.key));
+      const fresh = canEditMedia ? media.filter(item => item.file && !uploads.current.has(item.key)) : [];
       if (fresh.length) {
         setProgress(0);
         const added = await uploadFiles({
@@ -175,8 +178,8 @@ export default function EditPost({ post, onClose, asPage = false }: { post: IPos
           <button type="button" className="cl-post-edit__icon" aria-label="Next attachment" disabled={selected >= media.length - 1} onClick={() => setSelected(value => value + 1)}><ChevronRight size={18}/></button>
         </div>
       </div> : <button type="button" className="cl-post-edit__empty" onClick={() => input.current?.click()} disabled={saving}><ImagePlus size={23}/><span>Add photos or videos</span></button>}
-    </section> : (post.content_type === "profile" || post.content_type === "cover_photo") ? <section>
-      <p className="cl-post-edit__media-heading">{post.content_type === "profile" ? "Profile photo" : "Cover photo"}</p>
+    </section> : fixedMediaTitle ? <section>
+      <p className="cl-post-edit__media-heading">{fixedMediaTitle}</p>
       {media[0] && <div className={`cl-post-edit__fixed ${post.content_type === "cover_photo" ? "cl-post-edit__fixed--cover" : ""}`}>{preview(media[0])}</div>}
     </section> : <p className="cl-post-edit__notice">The shared post stays attached. You can update your caption.</p>}
     {!caption.trim() && media.length === 0 && <p className="cl-post-edit__notice">Keep a caption or at least one attachment.</p>}

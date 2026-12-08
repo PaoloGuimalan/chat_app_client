@@ -341,6 +341,8 @@ function PostsContainer({
             }
             value={createposttext}
             onChange={setcreateposttext}
+            showStudio={Boolean(community) || profileInfo?.entityID === (authentication.active_entity_context?.id || authentication.user.entity_id)}
+            communityId={community?.entity_id}
             onOpen={(withImage) =>
               settoggleNewPostModal({ toggle: true, withImage })
             }
