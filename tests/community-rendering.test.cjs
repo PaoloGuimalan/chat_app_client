@@ -162,7 +162,9 @@ test('embedded readonly review content shares the review surface while ordinary 
 test('embedded Scenes use the video card and detail comments open only for the Comment shortcut', () => {
   const scene = scenePost();
   const shared = new JSDOM(render(PostItem, { mp: scene, isSharePreview: true })).window.document;
-  assert.equal(shared.querySelector('.cl-scene-card header').textContent.includes('Alice Member'), true);
+  assert.match(shared.querySelector('.cl-scene-card__caption > header').textContent, /Alice Member/);
+  assert.ok(shared.querySelector('.cl-scene-card__options button'));
+  assert.equal(shared.querySelector('button[aria-label="Back to previous view"]'), null);
   assert.equal(shared.querySelector('video').getAttribute('poster'), '/poster.jpg');
   assert.equal(shared.querySelector('video').getAttribute('src'), '/video.mp4');
   assert.equal(shared.querySelector('a[aria-label="Open Scene"]').getAttribute('href'), '/scenes/post');
@@ -172,6 +174,7 @@ test('embedded Scenes use the video card and detail comments open only for the C
 
   const viewer = new JSDOM(render(PostItem, { mp: scene, isSharePreview: false, sceneViewer: { back() {} } })).window.document;
   assert.ok(viewer.querySelector('.cl-scene-layout > .cl-scene-card video'));
+  assert.ok(viewer.querySelector('.cl-scene-card__back[aria-label="Back to previous view"]'));
   assert.ok(viewer.querySelector('button[aria-label="Play Scene"]'));
   assert.equal(viewer.querySelector('button[aria-label="Comments, 3 comments"]').getAttribute('aria-expanded'), 'false');
   assert.equal(viewer.querySelector('textarea[placeholder="Write a comment..."]'), null);
@@ -182,7 +185,8 @@ test('embedded Scenes use the video card and detail comments open only for the C
   const toggle = enteredViaComment.querySelector('button[aria-label="Comments, 3 comments"]');
   assert.equal(toggle.getAttribute('aria-expanded'), 'true');
   const comments = enteredViaComment.getElementById(toggle.getAttribute('aria-controls'));
-  assert.ok(comments.querySelector('button[aria-label="Back to previous view"]'));
+  assert.ok(enteredViaComment.querySelector('.cl-scene-card__back'));
+  assert.equal(comments.querySelector('button[aria-label="Back to previous view"]'), null);
   assert.ok(comments.querySelector('textarea[placeholder="Write a comment..."]'));
 });
 

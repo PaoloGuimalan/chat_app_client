@@ -78,12 +78,8 @@
   --text-2: #ecf0f6;
   --text-3: #dae3ef;
   --brand: #a6d3ff;
-  position: absolute;
-  z-index: 3;
-  inset: 12px 12px auto 16px;
   color: var(--text-2);
-  text-shadow: 0 1px 3px #070a10;
-  pointer-events: none;
+  white-space: normal;
 }
 
 .cl-scene-card__header :is(a, button, .cl-feed-card__title) { pointer-events: auto; }
@@ -91,6 +87,7 @@
 .cl-scene-header-avatar { flex: 0 0 44px; height: 44px; margin-inline-end: 10px; }
 
 .cl-scene-kebab,
+.cl-scene-card__back,
 .cl-scene-playback-button,
 .cl-scene-action,
 .cl-scene-caption-toggle {
@@ -103,6 +100,7 @@
 }
 
 .cl-scene-kebab,
+.cl-scene-card__back,
 .cl-scene-playback-button {
   display: grid;
   place-items: center;
@@ -111,6 +109,16 @@
   border-radius: var(--r-sm);
   filter: drop-shadow(0 1px 2px #070a10);
 }
+
+.cl-scene-card__back,
+.cl-scene-card__options {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+}
+
+.cl-scene-card__back { inset-inline-start: 10px; }
+.cl-scene-card__options { inset-inline-end: 10px; }
 
 .cl-scene-card__playback {
   position: absolute;
@@ -216,6 +224,7 @@
   min-height: 44px;
   display: flex;
   flex-direction: column;
+  gap: 6px;
   justify-content: center;
   overflow-wrap: anywhere;
   white-space: pre-wrap;

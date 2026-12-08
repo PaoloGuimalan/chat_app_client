@@ -12,7 +12,7 @@ import {
   useHashtagNavigation,
 } from "@/reusables/hooks/hashtags";
 import { BiLike } from "react-icons/bi";
-import { PiArrowLeft, PiChatCircle } from "react-icons/pi";
+import { PiChatCircle } from "react-icons/pi";
 import { BsFileEarmarkExcel, BsPinMap } from "react-icons/bs";
 import {
   AuthenticationInterface,
@@ -317,6 +317,43 @@ function PostItem({
 
   const sceneSave = { toggle: toggleSceneSave, pending: sceneSavePending };
   const headerAvatarSize = isScene ? 44 : 35;
+  const postOptions = authentication.auth && !readOnly && (!isScene || showSceneActions) && (
+    <PostOptions
+      post={postState}
+      saveAction={isScene ? sceneSave : undefined}
+      onTaggingChange={(tagging) =>
+        setpostState((prev) => ({ ...prev, tagging }))
+      }
+      onProcess={() => {
+        setisProcessing(true);
+      }}
+      onFinish={(type: string) => {
+        switch (type) {
+          case "deleted":
+            setpostState((prev) => ({
+              ...prev,
+              deleted_at: true,
+              deleted_by: true,
+            }));
+            break;
+          case "archived":
+            setpostState((prev) => ({ ...prev, is_archived: true }));
+            break;
+          case "unarchived":
+            setpostState((prev) => ({ ...prev, is_archived: false }));
+            setisProcessing(false);
+            setisRestored(true);
+            break;
+          default:
+            setisProcessing(false);
+            break;
+        }
+      }}
+      onError={() => {
+        setisProcessing(false);
+      }}
+    />
+  );
   const postHeader = (
     <div className={`tw-w-full tw-flex tw-gap-[7px] ${isScene ? "tw-items-start" : "tw-items-center"}`}>
       <div className={isScene ? "cl-scene-header-avatar" : "tw-w-[35px] tw-h-[35px] tw-mr-[10px]"}>
@@ -356,43 +393,7 @@ function PostItem({
           {(postState.is_edited || postState.updated_at) && <span className="cl-post-edited" title={postState.updated_at ? `Edited ${new Date(postState.updated_at).toLocaleString()}` : "Edited"}>· Edited</span>}
         </span>
       </div>
-      {authentication.auth && !readOnly && (!isScene || showSceneActions) && (
-        <PostOptions
-          post={postState}
-          saveAction={isScene ? sceneSave : undefined}
-          onTaggingChange={(tagging) =>
-            setpostState((prev) => ({ ...prev, tagging }))
-          }
-          onProcess={() => {
-            setisProcessing(true);
-          }}
-          onFinish={(type: string) => {
-            switch (type) {
-              case "deleted":
-                setpostState((prev) => ({
-                  ...prev,
-                  deleted_at: true,
-                  deleted_by: true,
-                }));
-                break;
-              case "archived":
-                setpostState((prev) => ({ ...prev, is_archived: true }));
-                break;
-              case "unarchived":
-                setpostState((prev) => ({ ...prev, is_archived: false }));
-                setisProcessing(false);
-                setisRestored(true);
-                break;
-              default:
-                setisProcessing(false);
-                break;
-            }
-          }}
-          onError={() => {
-            setisProcessing(false);
-          }}
-        />
-      )}
+      {!isScene && postOptions}
     </div>
   );
 
@@ -498,6 +499,8 @@ function PostItem({
           key={postState.references[0]?.reference}
           post={postState}
           header={postHeader}
+          options={postOptions}
+          onBack={sceneViewer?.back}
           viewer={Boolean(sceneViewer)}
           autoPlay={!sceneViewer && !isSharePreview && !readOnly && !postState.is_archived}
           feedCard={inFeed ? ref : undefined}
@@ -505,7 +508,7 @@ function PostItem({
           canInteract={canInteract}
           commentPanel={sceneViewer ? { id: sceneCommentsId, open: sceneCommentsOpen, trigger: sceneCommentButton } : undefined}
           onComment={toggleComments}
-          caption={
+          caption={postState.caption && (
             <>
               <span
                 className="cl-scene-caption-copy cl-text-body"
@@ -520,7 +523,7 @@ function PostItem({
                 </button>
               )}
             </>
-          }
+          )}
           share={{
             toFeed: () => settoggleNewPostModal({ toggle: true, withImage: false }),
             inMessage: () => settoggleSendPostModal(true),
@@ -552,9 +555,6 @@ function PostItem({
             {sceneComments !== "unopened" && (
               <div className="cl-scene-layout__panel">
                 <div className="cl-scene-layout__heading">
-                  <button className="cl-scene-layout__button" type="button" onClick={sceneViewer.back} aria-label="Back to previous view" tabIndex={sceneCommentsOpen ? 0 : -1}>
-                    <PiArrowLeft size={25} aria-hidden="true" />
-                  </button>
                   <h1>Comments</h1>
                   <button className="cl-scene-layout__button" type="button" onClick={closeComments} aria-label="Close comments" tabIndex={sceneCommentsOpen ? 0 : -1}>
                     <IoMdClose size={24} aria-hidden="true" />

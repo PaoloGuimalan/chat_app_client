@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { IoVolumeHighOutline, IoVolumeMuteOutline } from "react-icons/io5";
-import { PiBookmarkSimple, PiBookmarkSimpleFill, PiChatCircle, PiPauseFill, PiPlayFill } from "react-icons/pi";
+import { PiArrowLeft, PiBookmarkSimple, PiBookmarkSimpleFill, PiChatCircle, PiPauseFill, PiPlayFill } from "react-icons/pi";
 import CommunityInteractionMenu from "@/app/reusables/CommunityInteractionMenu";
 import { observeFeedAutoplay, startPlayback, takeManualFeedPlayback } from "@/app/reusables/videoPlayback";
 import SharePostButton from "@/app/tabs/profile/user/SharePostButton";
@@ -18,6 +18,8 @@ export default function SceneCard({
   post,
   header,
   caption,
+  options,
+  onBack,
   autoPlay,
   feedCard,
   viewer = false,
@@ -32,6 +34,8 @@ export default function SceneCard({
   post: IPost;
   header: ReactNode;
   caption: ReactNode;
+  options?: ReactNode;
+  onBack?: () => void;
   autoPlay: boolean;
   feedCard?: { readonly current: HTMLElement | null };
   viewer?: boolean;
@@ -185,7 +189,12 @@ export default function SceneCard({
           {playbackIcon}
         </button>
       )}
-      <header className="cl-scene-card__header">{header}</header>
+      {viewer && onBack && (
+        <button className="cl-scene-card__back" type="button" onClick={onBack} aria-label="Back to previous view">
+          <PiArrowLeft size={28} aria-hidden="true" />
+        </button>
+      )}
+      {options && <div className="cl-scene-card__options">{options}</div>}
       {videoError && <span className="cl-scene-card__video-error" role="status">This video couldn’t play.</span>}
       {source && !videoError && (
         <div className="cl-scene-card__playback">
@@ -204,7 +213,10 @@ export default function SceneCard({
           )}
         </div>
       )}
-      <div className="cl-scene-card__caption">{caption}</div>
+      <div className="cl-scene-card__caption">
+        <header className="cl-scene-card__header">{header}</header>
+        {caption}
+      </div>
       {!readOnly && showActions && (
         <div className="cl-scene-card__rail">
           <div className="cl-scene-card__actions" role="group" aria-label="Post actions">
