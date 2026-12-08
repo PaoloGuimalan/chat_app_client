@@ -162,7 +162,8 @@ test('embedded readonly review content shares the review surface while ordinary 
 test('embedded Scenes use the video card and detail comments open only for the Comment shortcut', () => {
   const scene = scenePost();
   const shared = new JSDOM(render(PostItem, { mp: scene, isSharePreview: true })).window.document;
-  assert.match(shared.querySelector('.cl-scene-card__caption > header').textContent, /Alice Member/);
+  assert.match(shared.querySelector('.cl-scene-card > .cl-scene-card__header--inline').textContent, /Alice Member/);
+  assert.equal(shared.querySelector('.cl-scene-card__caption > header'), null);
   assert.ok(shared.querySelector('.cl-scene-card__options button'));
   assert.equal(shared.querySelector('button[aria-label="Back to previous view"]'), null);
   assert.equal(shared.querySelector('video').getAttribute('poster'), '/poster.jpg');
@@ -174,6 +175,8 @@ test('embedded Scenes use the video card and detail comments open only for the C
 
   const viewer = new JSDOM(render(PostItem, { mp: scene, isSharePreview: false, sceneViewer: { back() {} } })).window.document;
   assert.ok(viewer.querySelector('.cl-scene-layout > .cl-scene-card video'));
+  assert.match(viewer.querySelector('.cl-scene-card__caption > header').textContent, /Alice Member/);
+  assert.equal(viewer.querySelector('.cl-scene-card__header--inline'), null);
   assert.ok(viewer.querySelector('.cl-scene-card__back[aria-label="Back to previous view"]'));
   assert.ok(viewer.querySelector('button[aria-label="Play Scene"]'));
   assert.equal(viewer.querySelector('button[aria-label="Comments, 3 comments"]').getAttribute('aria-expanded'), 'false');
@@ -368,7 +371,8 @@ test('chat and Moments render a sent Scene as a playable card while regular shar
     assert.equal(chat.queryByRole('group', { name: 'Post actions' }), null);
     assert.equal(chat.queryByRole('button', { name: 'Post options' }), null);
     assert.equal(chat.container.querySelector('.cl-scene-card__rail'), null);
-    assert.ok(chat.container.querySelector('.cl-scene-header-avatar'));
+    assert.ok(chat.container.querySelector('.cl-scene-card__header--inline .cl-scene-header-avatar'));
+    assert.equal(chat.container.querySelector('.cl-scene-card__caption > header'), null);
     assert.equal(replyTargetSummary(card), 'Sent a Scene · A contribution');
     assert.equal(lastMessagePreview({ messageType: 'post', content: 'Sent a post', postType: 'scene' }, 'viewer').text, 'Sent a Scene');
 

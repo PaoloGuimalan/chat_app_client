@@ -86,6 +86,16 @@
 .cl-scene-card__header .cl-feed-card__title { overflow-wrap: anywhere; }
 .cl-scene-header-avatar { flex: 0 0 44px; height: 44px; margin-inline-end: 10px; }
 
+.cl-scene-card__header--inline {
+  position: absolute;
+  z-index: 3;
+  inset: 12px 16px auto;
+  pointer-events: none;
+  text-shadow: 0 1px 3px #070a10;
+}
+
+.cl-scene-card__options + .cl-scene-card__header--inline { inset-inline-end: 64px; }
+
 .cl-scene-kebab,
 .cl-scene-card__back,
 .cl-scene-playback-button,

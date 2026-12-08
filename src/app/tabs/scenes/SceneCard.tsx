@@ -195,6 +195,7 @@ export default function SceneCard({
         </button>
       )}
       {options && <div className="cl-scene-card__options">{options}</div>}
+      {!viewer && <header className="cl-scene-card__header cl-scene-card__header--inline">{header}</header>}
       {videoError && <span className="cl-scene-card__video-error" role="status">This video couldn’t play.</span>}
       {source && !videoError && (
         <div className="cl-scene-card__playback">
@@ -214,7 +215,7 @@ export default function SceneCard({
         </div>
       )}
       <div className="cl-scene-card__caption">
-        <header className="cl-scene-card__header">{header}</header>
+        {viewer && <header className="cl-scene-card__header">{header}</header>}
         {caption}
       </div>
       {!readOnly && showActions && (
