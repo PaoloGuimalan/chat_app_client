@@ -48,6 +48,7 @@ export default function SceneCard({
   reaction: { count: number; pending: boolean; onStart: (value: string | null) => void; onFinish: (saved: boolean) => void };
 }) {
   const location = useLocation();
+  const playOnOpen = viewer && location.state?.playSceneOnOpen === true;
   const watchPath = `/scenes/${encodeURIComponent(post.post_id)}`;
   const backTo = location.pathname + location.search + location.hash;
   const source = post.references.find((reference) => reference.reference_media_type.includes("video"))?.reference;
@@ -95,6 +96,17 @@ export default function SceneCard({
     if (!card || !media || !autoPlay || viewer || !window.IntersectionObserver) return;
     return observeFeedAutoplay(card, media, () => true);
   }, [autoPlay, feedCard, source, viewer]);
+
+  useEffect(() => {
+    const media = video.current;
+    if (!viewer || !media) return;
+    let active = true;
+    if (playOnOpen && media.paused) startPlayback(media, true, () => active);
+    return () => {
+      active = false;
+      if (!media.paused) media.pause();
+    };
+  }, [playOnOpen, source, viewer]);
 
   useEffect(() => () => clearSeekListeners.current?.(), [source]);
 
@@ -182,7 +194,7 @@ export default function SceneCard({
         )}
       </div>
       {!viewer && !readOnly && (
-        <Link className="cl-scene-card__open" to={watchPath} state={{ sceneBackTo: backTo }} aria-label="Open Scene" />
+        <Link className="cl-scene-card__open" to={watchPath} state={{ sceneBackTo: backTo, playSceneOnOpen: true }} aria-label="Open Scene" />
       )}
       {viewer && source && !videoError && (
         <button className="cl-scene-card__open cl-scene-card__play-surface" type="button" onClick={togglePlayback} aria-label={playbackLabel}>

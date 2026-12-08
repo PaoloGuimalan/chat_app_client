@@ -18,7 +18,7 @@ const root = path.join(__dirname, '../src');
 const resetHooks = [];
 let showMenus = false, commentRows = [], mediaModal = false;
 let editFooter, editUploads = [];
-let previewPath = '/fixture', inView = false, viewEvents = [];
+let previewPath = '/fixture', previewState, inView = false, viewEvents = [];
 let commentSaves = [];
 let mentionPeople = [];
 let reviewLoads = [];
@@ -57,7 +57,7 @@ Module._load = function (request, parent, isMain) {
   if (request === 'react-redux')
     return { useSelector: fn => fn({ authentication: auth, emojilist: [], screensizelistener: { W: 1200, H: 900 } }) };
   if (request === 'react-router-dom')
-    return { useNavigate: () => () => { }, useLocation: () => ({ pathname: previewPath, search: '', hash: '' }), useSearchParams: () => [new URLSearchParams(), () => {}],
+    return { useNavigate: () => () => { }, useLocation: () => ({ pathname: previewPath, search: '', hash: '', state: previewState }), useSearchParams: () => [new URLSearchParams(), () => {}],
       Link: ({ to, state, ...props }) => React.createElement('a', { href: to, ...props }) };
   if (request === 'framer-motion')
     return { useInView: () => inView, motion: new Proxy({}, { get: (_, tag) => ({ children, ...props }) => React.createElement(tag, { className: props.className }, children) }) };
@@ -191,6 +191,27 @@ test('embedded Scenes use the video card and detail comments open only for the C
   assert.ok(enteredViaComment.querySelector('.cl-scene-card__back'));
   assert.equal(comments.querySelector('button[aria-label="Back to previous view"]'), null);
   assert.ok(comments.querySelector('textarea[placeholder="Write a comment..."]'));
+});
+
+test('a Scene opened from its card starts playback with sound', async () => {
+  const { render: mount, cleanup, fireEvent } = require('@testing-library/react');
+  const prototype = window.HTMLMediaElement.prototype;
+  const play = prototype.play;
+  const attempts = [];
+  prototype.play = async function () {
+    attempts.push(this.muted);
+    fireEvent.play(this);
+  };
+  try {
+    previewState = { playSceneOnOpen: true };
+    const view = mount(React.createElement(SceneCard, { post: scenePost(), viewer: true }));
+    assert.deepEqual(attempts, [false]);
+    assert.equal(view.getByRole('button', { name: 'Pause Scene' }).disabled, false);
+  } finally {
+    cleanup();
+    previewState = undefined;
+    prototype.play = play;
+  }
 });
 
 test('Scene detail toggles comments independently of video playback and restores focus on close', async () => {
@@ -359,7 +380,7 @@ test('the Scene seek band captures the pointer and clamps drags beyond both ends
 });
 
 test('chat and Moments render a sent Scene as a playable card while regular shared posts retain their preview', async () => {
-  const { render: mount, cleanup, waitFor } = require('@testing-library/react');
+  const { render: mount, cleanup, waitFor, fireEvent } = require('@testing-library/react');
   const scene = scenePost({ post_id: 'shared-scene' });
   const card = { type: 'post', id: scene.post_id, status: 'active', content: { postType: 'scene', caption: scene.caption } };
   postPreviews.set(scene.post_id, scene);
@@ -367,6 +388,11 @@ test('chat and Moments render a sent Scene as a playable card while regular shar
   const chat = mount(React.createElement(ReplyTargetPreview, { card, asMessage: true, yourReply: true }));
   try {
     await waitFor(() => assert.ok(chat.getByRole('button', { name: 'Play Scene' })));
+    const video = chat.container.querySelector('video');
+    let mutedAtPlay;
+    video.play = async () => { mutedAtPlay = video.muted; };
+    fireEvent.click(chat.getByRole('button', { name: 'Play Scene' }));
+    assert.equal(mutedAtPlay, false);
     assert.equal(chat.getByRole('link', { name: 'Open Scene' }).getAttribute('href'), '/scenes/shared-scene');
     assert.equal(chat.queryByRole('group', { name: 'Post actions' }), null);
     assert.equal(chat.queryByRole('button', { name: 'Post options' }), null);
