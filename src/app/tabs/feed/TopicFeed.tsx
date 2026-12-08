@@ -215,7 +215,7 @@ function TopicFeed() {
               pad={10}
               style={{ marginBottom: 8 }}
               key={post.post_id ?? i}
-              className="tw-flex tw-justify-center"
+              className={`tw-flex tw-justify-center${post.content_type === "scene" ? " cl-scene-feed-surface" : ""}`}
             >
               <PostItem isSharePreview={false} mp={post} />
             </Card>

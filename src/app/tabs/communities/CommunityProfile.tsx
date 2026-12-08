@@ -115,7 +115,9 @@ export default function CommunityProfile({
       .catch((error) => {
         if (active && epoch.current === version) {
           setError("This community is unavailable.");
-          notifyRequestError(error, "This community is unavailable.");
+          if (error?.response?.status !== 404) {
+            notifyRequestError(error, "This community is unavailable.");
+          }
         }
       })
       .finally(() => {

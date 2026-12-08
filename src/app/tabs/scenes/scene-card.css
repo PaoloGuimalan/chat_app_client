@@ -1,4 +1,7 @@
 .cl-scene-card {
+  --scene-glyph-size: 31px;
+  --scene-control-size: 50px;
+  --scene-seek-outside: 12px;
   position: relative;
   isolation: isolate;
   container-type: inline-size;
@@ -6,13 +9,19 @@
   min-width: 0;
   min-height: 375px;
   aspect-ratio: 4 / 3;
-  overflow: hidden;
   border-radius: var(--r-lg);
   background: #0b1019;
   color: #fff;
 }
 
-.cl-scene-card::before {
+.cl-scene-card__media {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.cl-scene-card__media::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -23,7 +32,23 @@
     linear-gradient(270deg, #080b1388, transparent 25%);
 }
 
+.cl-scene-feed-surface {
+  padding: 0 !important;
+  margin-bottom: 16px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
 .cl-scene-feed-reason .cl-feed-reason { margin: 0; padding: 8px 16px; }
+
+.cl-scene-share-embed,
+.cl-scene-message-embed {
+  padding-block-end: 12px;
+}
+
+.cl-scene-message-embed { width: min(380px, 64vw); }
+.cl-message-bubble--card-only:has(.cl-scene-message-embed) > .cl-message-reactions-row { margin-top: 0 !important; }
 
 .cl-scene-card__video,
 .cl-scene-card__open {
@@ -34,8 +59,19 @@
 }
 
 .cl-scene-card__video { object-fit: cover; }
-.cl-scene-card__open { z-index: 2; }
+.cl-scene-card__open { z-index: 2; border-radius: inherit; }
 .cl-scene-card__open:focus-visible { outline-offset: -3px; }
+.cl-scene-card__play-surface {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cl-scene-card__play-surface > svg { filter: drop-shadow(0 1px 2px #070a10); }
 
 .cl-scene-card__header {
   --text: #fff;
@@ -52,6 +88,7 @@
 
 .cl-scene-card__header :is(a, button, .cl-feed-card__title) { pointer-events: auto; }
 .cl-scene-card__header .cl-feed-card__title { overflow-wrap: anywhere; }
+.cl-scene-header-avatar { flex: 0 0 44px; height: 44px; margin-inline-end: 10px; }
 
 .cl-scene-kebab,
 .cl-scene-playback-button,
@@ -69,8 +106,8 @@
 .cl-scene-playback-button {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--scene-control-size);
+  height: var(--scene-control-size);
   border-radius: var(--r-sm);
   filter: drop-shadow(0 1px 2px #070a10);
 }
@@ -80,28 +117,36 @@
   top: 50%;
   left: 50%;
   z-index: 3;
+  width: var(--scene-control-size);
+  height: var(--scene-control-size);
+  pointer-events: none;
   transform: translate(-50%, -50%);
 }
 
+.cl-scene-playback-button { pointer-events: auto; }
 .cl-scene-playback-button--mute { position: absolute; bottom: 100%; }
+.cl-scene-card[data-playing="true"] :is(.cl-scene-card__play-surface, .cl-scene-playback-button):not(:focus-visible) > svg {
+  opacity: 0;
+}
+.cl-scene-card[data-playing="true"] .cl-scene-playback-button--mute:not(:focus-visible) { pointer-events: none; }
 .cl-scene-card__video-error { position: absolute; top: 50%; left: 50%; z-index: 3; transform: translate(-50%, -50%); }
 
 .cl-scene-card__rail {
   position: absolute;
   z-index: 4;
   right: 12px;
-  bottom: 16px;
+  bottom: 21px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   pointer-events: none;
 }
 
 .cl-scene-card__actions {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   pointer-events: auto;
 }
 
@@ -109,40 +154,46 @@
   display: grid;
   place-items: center;
   align-content: center;
-  grid-template-rows: 25px 12px;
-  gap: 1px;
-  min-width: 44px;
-  height: 44px;
+  grid-template-rows: var(--scene-glyph-size) 13px;
+  gap: 2px;
+  min-width: var(--scene-control-size);
+  height: var(--scene-control-size);
   border-radius: var(--r-sm);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  line-height: 12px;
+  line-height: 13px;
   filter: drop-shadow(0 1px 2px #070a10);
 }
 
 .cl-scene-action[aria-pressed="true"] { color: #a6d3ff; }
 .cl-scene-action:disabled { cursor: default; }
+.cl-scene-action > svg { width: var(--scene-glyph-size); height: var(--scene-glyph-size); }
 .cl-scene-reaction { position: relative; }
 .cl-scene-reaction__trigger { touch-action: pan-y; user-select: none; }
-.cl-scene-reaction__emoji { font-size: 25px; line-height: 25px; }
+.cl-scene-reaction__emoji { font-size: var(--scene-glyph-size); line-height: 1; }
 .cl-scene-reaction__picker {
   position: absolute;
   right: calc(100% - 2px);
   top: 0;
-  max-width: calc(100cqw - 60px);
-  overflow: auto;
+  max-width: calc(100cqw - 72px);
+  height: 50px;
+  overflow: auto hidden;
+  scrollbar-width: thin;
   padding-inline: 3px;
   border-radius: 999px;
   color: var(--text);
+  font-size: var(--fs-body);
 }
+.cl-scene-reaction__picker [role="group"] > div > div { width: 45px; height: 45px; }
+.cl-scene-reaction__picker canvas { width: 30px !important; height: 30px !important; }
 
 .cl-scene-identity-static,
 .cl-community-interaction-trigger.cl-scene-identity-trigger {
   position: relative;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: var(--scene-control-size);
+  height: var(--scene-control-size);
   margin: 0;
   padding: 0;
   background: transparent;
@@ -151,12 +202,17 @@
 
 .cl-scene-identity-static,
 .cl-community-interaction-trigger.cl-scene-identity-trigger { pointer-events: auto; }
-.cl-scene-identity-trigger > :last-child { position: absolute; bottom: 2px; right: 0; }
+.cl-scene-identity-trigger > :last-child {
+  position: absolute;
+  bottom: 0;
+  right: -1px;
+  filter: drop-shadow(0 1px 2px #070a10);
+}
 
 .cl-scene-card__caption {
   position: absolute;
   z-index: 3;
-  inset: auto 66px 16px 16px;
+  inset: auto 72px 21px 16px;
   min-height: 44px;
   display: flex;
   flex-direction: column;
@@ -182,8 +238,8 @@
 .cl-scene-seek {
   position: absolute;
   z-index: 4;
-  inset: auto 0 0;
-  height: 16px;
+  inset: auto 0 calc(-1 * var(--scene-seek-outside));
+  height: 29px;
 }
 
 .cl-scene-seek input {
@@ -194,13 +250,16 @@
   opacity: 0;
   margin: 0;
   cursor: pointer;
+  touch-action: none;
 }
 
 .cl-scene-seek__track {
   position: absolute;
-  inset: auto 0 0;
+  inset: auto 8px var(--scene-seek-outside);
   height: 3px;
+  border-radius: 999px;
   background: #e1edff64;
+  overflow: hidden;
   pointer-events: none;
 }
 
@@ -209,7 +268,7 @@
   display: none;
   position: absolute;
   left: 10px;
-  bottom: 7px;
+  bottom: calc(var(--scene-seek-outside) + 7px);
   padding: 3px 6px;
   border-radius: var(--r-sm);
   background: #0b1421ed;
@@ -226,28 +285,66 @@
 
 @media (hover: hover) {
   .cl-scene-seek:hover .cl-scene-seek__times { display: block; }
+  .cl-scene-seek:hover .cl-scene-seek__track { height: 5px; }
   .cl-scene-card:has(.cl-scene-seek:hover) .cl-scene-card__caption { transform: translateY(-24px); }
 }
 
 .cl-scene-layout {
+  --scene-comments-width: clamp(300px, 35cqw, 400px);
+  --scene-panel-transition: 230ms ease-out;
+  position: relative;
+  container-type: inline-size;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0px);
+  grid-template-rows: minmax(0, 1fr);
   width: 100%;
   min-height: 0;
   height: 100%;
-  background: var(--bg);
+  overflow: clip;
+  background: #0b1019;
+  transition: grid-template-columns var(--scene-panel-transition);
 }
 
-.cl-scene-card--viewer { height: 100%; aspect-ratio: auto; border-radius: 0; }
+.cl-scene-layout[data-comments-open="true"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, clamp(300px, 35%, 400px));
+}
+
+.cl-scene-layout[data-comments-entering="true"] { animation: cl-scene-layout-enter var(--scene-panel-transition); }
+@keyframes cl-scene-layout-enter {
+  from { grid-template-columns: minmax(0, 1fr) minmax(0, 0px); }
+}
+
+.cl-scene-card--viewer { height: calc(100% - var(--scene-seek-outside)); min-height: 0; aspect-ratio: auto; border-radius: 0; }
 .cl-scene-card--viewer .cl-scene-card__video { object-fit: contain; }
 .cl-scene-layout__comments {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
   min-height: 0;
+  overflow: clip;
+}
+
+.cl-scene-layout__panel {
+  display: flex;
+  flex-direction: column;
+  width: var(--scene-comments-width);
+  height: 100%;
   background: var(--surface);
   color: var(--text);
   border-inline-start: 1px solid var(--border);
+  visibility: hidden;
+  transform: translateX(100%);
+  transition: transform var(--scene-panel-transition), visibility var(--scene-panel-transition);
+}
+
+.cl-scene-layout[data-comments-open="true"] .cl-scene-layout__panel {
+  visibility: visible;
+  transform: translateX(0);
+}
+
+.cl-scene-layout[data-comments-entering="true"] .cl-scene-layout__panel {
+  animation: cl-scene-panel-enter var(--scene-panel-transition);
+}
+@keyframes cl-scene-panel-enter {
+  from { transform: translateX(100%); }
 }
 
 .cl-scene-layout__heading {
@@ -261,7 +358,9 @@
   font-weight: 650;
 }
 
-.cl-scene-layout__back {
+.cl-scene-layout__heading h1 { flex: 1; margin: 0; font: inherit; }
+
+.cl-scene-layout__button {
   display: grid;
   place-items: center;
   width: 44px;
@@ -272,15 +371,25 @@
   color: var(--text);
   cursor: pointer;
 }
-.cl-scene-layout__back:hover { background: var(--surface-hover); }
+.cl-scene-layout__button:hover { background: var(--surface-hover); }
 .cl-scene-layout__thread { min-height: 0; overflow: auto; }
 
 @media (max-width: 730px) {
-  .cl-scene-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(360px, 1fr); overflow: auto; }
-  .cl-scene-card--viewer { height: min(68vh, 640px); }
-  .cl-scene-layout__comments { border-inline-start: 0; border-top: 1px solid var(--border); }
+  .cl-scene-layout:is([data-comments-open], [data-comments-entering]) {
+    --scene-comments-width: min(100cqw, 400px);
+    grid-template-columns: minmax(0, 1fr);
+    animation: none;
+  }
+  .cl-scene-layout__comments {
+    position: absolute;
+    z-index: 5;
+    inset: 0 0 0 auto;
+    width: var(--scene-comments-width);
+  }
+  .cl-scene-layout__comments[aria-hidden="true"] { pointer-events: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .cl-scene-card__caption { transition: none; }
+  .cl-scene-layout { --scene-panel-transition: 0s; }
 }

@@ -183,7 +183,8 @@ function FeedContent({ authentication, sidebar }: {
               value={createposttext}
               onChange={setcreateposttext}
               onOpen={(withImage) => settoggleNewPostModal({ toggle: true, withImage })}
-              showStudio
+              showMoments
+              showScenes
             />
           </Card>
 
@@ -347,7 +348,7 @@ function FeedContent({ authentication, sidebar }: {
                   pad={10}
                   style={{ marginBottom: 8 }}
                   key={mp.post_id}
-                  className="cl-bleed tw-flex tw-justify-center"
+                  className={`cl-bleed tw-flex tw-justify-center${mp.content_type === "scene" ? " cl-scene-feed-surface" : ""}`}
                 >
                   <PostItem isSharePreview={false} mp={mp} />
                 </Card>

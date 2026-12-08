@@ -105,15 +105,21 @@ function TargetRow({
  */
 function SendPostModal({
   postID,
+  postType,
   onClose,
 }: {
   /** The post to send. Left out, this is "New message". */
   postID?: string;
+  postType?: string;
   onClose: () => void;
 }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const isPost = !!postID;
+  const isScene = postType === "scene";
+  const postLabel = isScene ? "Scene" : "Post";
+  const sendFailed = `We couldn't send this ${isScene ? "Scene" : "post"}.`;
+  const modalTitle = isScene ? "Send Scene in message" : isPost ? "Send in message" : "New message";
 
   const [query, setQuery] = useState("");
   const [targets, setTargets] = useState<SendPostTargets | null>(null);
@@ -218,7 +224,7 @@ function SendPostModal({
       .then((result) => {
         const failed = result.results.filter((r) => !r.status).length;
         if (result.sent === 0) {
-          alert("warning", "We couldn't send this post.");
+          alert("warning", sendFailed);
           return;
         }
         alert(
@@ -226,12 +232,12 @@ function SendPostModal({
           failed > 0
             ? `Sent to ${result.sent}, but ${failed} couldn't be reached.`
             : result.sent === 1
-              ? "Post sent."
-              : `Post sent to ${result.sent} chats.`,
+              ? `${postLabel} sent.`
+              : `${postLabel} sent to ${result.sent} chats.`,
         );
         onClose();
       })
-      .catch((err: any) => alert("warning", err?.message || "We couldn't send this post."))
+      .catch((err: any) => alert("warning", err?.message || sendFailed))
       .finally(() => setSending(false));
   };
 
@@ -265,7 +271,7 @@ function SendPostModal({
       component={
         <div className="cl-profile-surface tw-w-[calc(100%-24px)] tw-max-w-[460px] tw-max-h-[85vh] tw-p-[18px] tw-flex tw-flex-col tw-gap-[12px] tw-rounded-[12px]">
           <div className="tw-w-full tw-flex tw-items-center tw-gap-[8px]">
-            <span className="tw-flex-1 cl-text-body tw-font-semibold">{isPost ? "Send in message" : "New message"}</span>
+            <span className="tw-flex-1 cl-text-body tw-font-semibold">{modalTitle}</span>
             <button
               onClick={onClose}
               disabled={sending}

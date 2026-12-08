@@ -15,3 +15,17 @@ test('manager context clears before a realm/entity switch and rejects late setti
   await act(async () => state.calls[2].resolve({ data: { data: { id: 'new-club', type: 'community', name: 'Current actor' } } }));
   assert.equal(view.result.current.realmInfo.name, 'Current actor');
 });
+
+test('a deletion event invalidates management without querying the deleted realm', async () => {
+  reset();
+  const view = renderHook(() => useManagedRealm('club'));
+  const pendingDetails = state.calls[0];
+  await act(async () => window.document.dispatchEvent(new window.CustomEvent('community-changed', {
+    detail: { realm_id: 'club', event: 'realm_lifecycle_changed', state: 'deleting' },
+  })));
+  await act(async () => pendingDetails.reject({ response: { status: 404, data: { detail: 'No Realm matches the given query.' } } }));
+  assert.equal(state.calls.length, 1);
+  assert.equal(state.errors.length, 0);
+  assert.equal(view.result.current.realmInfo, null);
+  assert.equal(view.result.current.isError, true);
+});

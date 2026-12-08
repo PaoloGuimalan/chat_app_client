@@ -12,7 +12,7 @@ Object.defineProperty(global, 'navigator', { value: dom.window.navigator, config
 const auth = { auth: true, user: { entity_id: 'person', userID: 'person-account', username: 'person' }, active_entity_context: { id: 'acting-page' } };
 const empty = { count: 0, results: [], next: null, previous: null };
 const community = { realm_id: 'garden', entity_id: 'garden-entity', name: 'Garden Club', is_member: true, is_private: false };
-let requests = [], inView = false, composer, momentCalls = 0, thoughtCalls = 0;
+let requests = [], inView = false, composer, composerShortcuts, momentCalls = 0, thoughtCalls = 0;
 const originalLoad = Module._load;
 const root = path.join(__dirname, '../src');
 const plain = ({ children }) => React.createElement('div', null, children);
@@ -40,7 +40,10 @@ Module._load = function (request, parent, isMain) {
   if (request === './SubmissionsContainer') return { __esModule: true, default: () => null };
   if (request === './PostItem') return { __esModule: true, default: ({ mp }) => React.createElement('span', { 'data-member': String(mp.community?.is_member) }, mp.caption) };
   if (request === '@/app/reusables/loaders/PostItemLoader') return { __esModule: true, default: () => React.createElement('span', null, 'Loading post') };
-  if (request === '@/app/reusables/ProfileComposerContent') return { __esModule: true, default: props => React.createElement('button', { onClick: () => props.onOpen(false) }, props.placeholder) };
+  if (request === '@/app/reusables/ProfileComposerContent') return { __esModule: true, default: props => {
+    composerShortcuts = props;
+    return React.createElement('button', { onClick: () => props.onOpen(false) }, props.placeholder);
+  } };
   if (request === '@/app/widgets/modals/CreatePost/NewPostModal') return { NewPostModal: props => { composer = props; return React.createElement('button', { onClick: props.getpostprocess }, 'Publish'); } };
   if (/(?:UploadProfileMedia|FullscreenImageViewer)$/.test(request)) return { __esModule: true, default: () => null };
   if (/(?:ProfileCoverContainer|SavesContainer|ArchivesContainer|ReportModal|ConfirmModal)$/.test(request)) return { __esModule: true, default: () => null };
@@ -55,7 +58,7 @@ const ProfilePicContainer = require('../src/app/tabs/profile/user/ProfilePicCont
 const RealmProfile = require('../src/app/tabs/profile/user/RealmProfile.tsx').default;
 const props = extra => ({ community, ...extra });
 const postPage = (caption, next = null, isMember = true) => ({ ...empty, count: 1, next, results: [{ post_id: caption, caption, date_posted: '2026-10-26', community: { ...community, is_member: isMember } }] });
-afterEach(() => { cleanup(); requests = []; inView = false; composer = undefined; auth.active_entity_context.id = 'acting-page'; });
+afterEach(() => { cleanup(); requests = []; inView = false; composer = undefined; composerShortcuts = undefined; auth.active_entity_context.id = 'acting-page'; });
 
 test('failed community pages stop automatic paging and can retry the same page', async () => {
   const screen = render(React.createElement(PostsContainer, props()));
@@ -159,10 +162,33 @@ test('ordinary profiles retain their wall composer and account feed destination'
   const screen = render(React.createElement(PostsContainer, { profileInfo }));
   assert.equal(requests[0].query.current_user_id, 'person');
   assert.equal(requests[0].query.userID, 'ordinary-user');
+  assert.equal(composerShortcuts.showScenes, true);
+  assert.equal(composerShortcuts.showMoments, false);
+  assert.deepEqual(composerShortcuts.profileTag, { entityId: 'profile-entity', handle: 'someone' });
   fireEvent.click(screen.getByText("Write on Someone's wall..."));
   assert.equal(composer.profileInfo.entityID, 'profile-entity');
   assert.equal(composer.community, undefined);
   await act(async () => requests[0].resolve(empty));
+});
+
+test('own and community profile composers open Scenes without a person tag', () => {
+  const profileInfo = { id: 'person-account', entityID: 'person', userID: 'person', fullname: { firstName: 'Person' } };
+  auth.active_entity_context.id = 'person';
+  const screen = render(React.createElement(PostsContainer, { profileInfo }));
+  assert.equal(composerShortcuts.showScenes, true);
+  assert.equal(composerShortcuts.showMoments, true);
+  assert.equal(composerShortcuts.profileTag, undefined);
+  auth.active_entity_context.id = 'acting-page';
+  screen.rerender(React.createElement(PostsContainer, { profileInfo }));
+  assert.equal(composerShortcuts.showMoments, false);
+  assert.equal(composerShortcuts.profileTag, undefined);
+  screen.rerender(React.createElement(PostsContainer, { community }));
+  assert.equal(composerShortcuts.showScenes, true);
+  assert.equal(composerShortcuts.showMoments, false);
+  assert.equal(composerShortcuts.communityId, community.entity_id);
+  assert.equal(composerShortcuts.profileTag, undefined);
+  screen.rerender(React.createElement(PostsContainer, { profileInfo, hideComposer: true }));
+  assert.equal(screen.queryByText('Share your thoughts...'), null);
 });
 
 for (const kind of ['user', 'page']) {

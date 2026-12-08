@@ -4,6 +4,7 @@ import { contributionAuthor } from "@/reusables/hooks/contributionIdentity";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import Modal from "@/app/reusables/Modal";
+import PostItem from "@/app/tabs/profile/user/PostItem";
 import VideoPlayer from "@/app/reusables/VideoPlayer";
 import { Avatar, Btn, Icon, SegTabs, Toggle } from "@/reusables/design";
 import { CreateMomentRequest, GetPostPreviewRequest, UploadMediaRequest } from "@/reusables/hooks/requests";
@@ -71,6 +72,13 @@ export function SharedPostCard({
   /** Drawn inside another shared post: flat, and never nests again. */
   nested?: boolean;
 }) {
+  if (post.content_type === "scene") {
+    return (
+      <div className="cl-scene-share-embed">
+        <PostItem key={post.post_id} isSharePreview={true} mp={post} />
+      </div>
+    );
+  }
   // A reshare: the feed marks it `is_shared`, and its reference is the
   // ORIGINAL post's id (not always typed "shared_post"), so both are checked.
   const author = contributionAuthor(post);
@@ -377,7 +385,7 @@ function CreateMomentModal({
               tabs={[
                 { key: "photo", label: "Photo", icon: "image" },
                 { key: "video", label: "Video", icon: "videocam" },
-                ...(sharedPost ? [{ key: "shared", label: "Share a post", icon: "repeat" }] : []),
+                ...(sharedPost ? [{ key: "shared", label: sharedPost.content_type === "scene" ? "Share a Scene" : "Share a post", icon: "repeat" }] : []),
               ]}
               value={kind}
               onChange={switchKind}

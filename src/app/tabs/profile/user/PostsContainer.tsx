@@ -284,6 +284,12 @@ function PostsContainer({
     authentication.auth &&
     !hideComposer &&
     (community ? community.is_member && community.capabilities?.can_submit_posts !== false && !communityAccessDenied : !!profileInfo);
+  const ownsComposerTimeline = profileInfo?.entityID ===
+    (authentication.active_entity_context?.id || authentication.user.entity_id);
+  const sceneProfileTag = !community && profileInfo?.entityID && profileInfo.userID &&
+    !ownsComposerTimeline && profileInfo.entityID !== authentication.user.entity_id
+    ? { entityId: profileInfo.entityID, handle: profileInfo.userID }
+    : undefined;
   const showEmptyState = community
     ? (loadedCommunityScope === communityScope && ispostsloaded) ||
       !canReadCommunity ||
@@ -291,14 +297,7 @@ function PostsContainer({
     : ispostsloaded;
 
   return (
-    <CommunityDestinationAllowed.Provider
-      value={
-        !profileInfo ||
-        profileInfo.entityID ===
-          (authentication.active_entity_context?.id ||
-            authentication.user.entity_id)
-      }
-    >
+    <CommunityDestinationAllowed.Provider value={!profileInfo || ownsComposerTimeline}>
       {showComposer && (
         <Card
           pad={12}
@@ -341,8 +340,10 @@ function PostsContainer({
             }
             value={createposttext}
             onChange={setcreateposttext}
-            showStudio={Boolean(community) || profileInfo?.entityID === (authentication.active_entity_context?.id || authentication.user.entity_id)}
+            showMoments={ownsComposerTimeline}
+            showScenes
             communityId={community?.entity_id}
+            profileTag={sceneProfileTag}
             onOpen={(withImage) =>
               settoggleNewPostModal({ toggle: true, withImage })
             }
@@ -382,7 +383,7 @@ function PostsContainer({
                 pad={10}
                 style={{ marginBottom: 8, width: "100%" }}
                 key={mp.post_id}
-                className="cl-bleed tw-flex tw-justify-center tw-w-full"
+                className={`cl-bleed tw-flex tw-justify-center tw-w-full${mp.content_type === "scene" ? " cl-scene-feed-surface" : ""}`}
               >
                 <PostItem
                   key={mp.post_id}

@@ -394,7 +394,7 @@ function PostOptions({
         }}
         className={post.content_type === "scene" ? "cl-scene-kebab" : "tw-w-[25px] tw-h-[20px] tw-border-none tw-bg-transparent tw-cursor-pointer"}
       >
-        <BsThreeDots style={{ fontSize: "17px", color: post.content_type === "scene" ? "currentColor" : "var(--text)" }} />
+        <BsThreeDots style={{ fontSize: post.content_type === "scene" ? "24px" : "17px", color: post.content_type === "scene" ? "currentColor" : "var(--text)" }} />
       </button>
       {isReportOpen && (
         <ReportModal

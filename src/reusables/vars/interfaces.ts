@@ -1386,6 +1386,7 @@ export interface ReplyTargetCard {
     caption?: string;
     thumbnail?: string | null;
     media_type?: string | null;
+    postType?: string;
     file_type?: string;
     shared_post_id?: string | null;
     // moment / thought
@@ -1409,6 +1410,8 @@ export interface IConversation {
   reactions: any[];
   isDeleted: boolean;
   messageType: string;
+  postType?: string;
+  postcard?: ReplyTargetCard | null;
   unread: number;
   details: {
     id: string;

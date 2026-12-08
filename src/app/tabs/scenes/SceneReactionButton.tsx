@@ -148,7 +148,7 @@ export default function SceneReactionButton({ post, count, pending, onStart, onF
       >
         {currentEmoji
           ? <span className="cl-scene-reaction__emoji" aria-hidden="true">{currentEmoji.emoji_content}</span>
-          : <BiLike size={25} aria-hidden="true" />}
+          : <BiLike aria-hidden="true" />}
         <span aria-hidden="true">{count}</span>
       </button>
       {open && !pending && (

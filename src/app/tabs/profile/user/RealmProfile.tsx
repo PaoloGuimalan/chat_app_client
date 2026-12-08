@@ -1015,7 +1015,7 @@ function RealmProfile({
                           pad={10}
                           style={{ marginBottom: 8, width: "100%" }}
                           key={mp.post_id}
-                          className="cl-bleed tw-flex tw-justify-center tw-w-full"
+                          className={`cl-bleed tw-flex tw-justify-center tw-w-full${mp.content_type === "scene" ? " cl-scene-feed-surface" : ""}`}
                         >
                           <PostItem
                             key={mp.post_id}

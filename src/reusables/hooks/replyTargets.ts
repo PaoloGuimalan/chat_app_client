@@ -79,6 +79,12 @@ export const isReplyCardExpired = (card: ReplyTargetCard, now = Date.now()) =>
 export const replyTargetNoun = (type: ReplyTargetType) =>
   type === "message" ? "message" : type;
 
+export const isScenePost = (card: ReplyTargetCard | null | undefined): boolean =>
+  card?.type === "post" && card.content?.postType === "scene";
+
+export const sentPostLabel = (message: { postType?: string; postcard?: ReplyTargetCard | null }): string =>
+  message.postType === "scene" || isScenePost(message.postcard) ? "Sent a Scene" : "Sent a post";
+
 /**
  * One line for what a message with no text of its own carried - a sent post,
  * or a reply to a moment or thought - for the composer's "Replying to" strip
@@ -87,6 +93,6 @@ export const replyTargetNoun = (type: ReplyTargetType) =>
 export const replyTargetSummary = (card: ReplyTargetCard): string => {
   const words = (card.type === "thought" ? card.content?.text : card.content?.caption)?.trim();
   const kind =
-    card.type === "post" ? "Sent a post" : card.type === "moment" ? "Moment" : card.type === "thought" ? "Thought" : "Message";
+    card.type === "post" ? sentPostLabel({ postcard: card }) : card.type === "moment" ? "Moment" : card.type === "thought" ? "Thought" : "Message";
   return words ? `${kind} · ${words}` : kind;
 };

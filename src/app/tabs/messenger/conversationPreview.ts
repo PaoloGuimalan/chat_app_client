@@ -1,4 +1,5 @@
 import { timeSince } from "@/reusables/hooks/reusable";
+import { isScenePost, sentPostLabel } from "@/reusables/hooks/replyTargets";
 import { IConversation } from "@/reusables/vars/interfaces";
 
 // The text and time a conversation row shows for its last message. Shared by
@@ -17,6 +18,9 @@ export function lastMessagePreview(
   const senderPrefix = msgslst.sender == authUserID ? "you: " : "";
   if (msgslst.isDeleted) {
     return { text: `${senderPrefix}[Deleted message]` };
+  }
+  if (msgslst.messageType === "post" && (msgslst.postType === "scene" || isScenePost(msgslst.postcard))) {
+    return { text: `${senderPrefix}${sentPostLabel(msgslst)}` };
   }
   // "post": a post sent with no note - the list text is "Sent a post".
   if (

@@ -7,7 +7,11 @@ import { motion } from "framer-motion";
 import PostItem from "./PostItem";
 import { BsFileEarmarkExcel } from "react-icons/bs";
 
-function LoadedPostItem({ postID, readOnly = false }: { postID: string; readOnly?: boolean }) {
+function LoadedPostItem({ postID, readOnly = false, sceneOnly = false }: {
+  postID: string;
+  readOnly?: boolean;
+  sceneOnly?: boolean;
+}) {
   const [postData, setpostData] = useState<IPost | null>(null);
   const [isPostDataError, setisPostDataError] = useState(false);
 
@@ -32,11 +36,13 @@ function LoadedPostItem({ postID, readOnly = false }: { postID: string; readOnly
     GetPostPreviewProcess();
   }, [postID]);
 
-  return isPostDataError ? (
+  const sceneUnavailable = sceneOnly && postData &&
+    (postData.content_type !== "scene" || postData.deleted_at || postData.is_archived);
+  return isPostDataError || sceneUnavailable ? (
     <div className="cl-feed-card cl-feed-card--unavailable tw-flex tw-flex-col tw-gap-[15px] tw-w-full tw-h-auto tw-min-h-[200px] tw-items-center tw-justify-center tw-border tw-border-[var(--border)] tw-rounded-[var(--r-md)]">
       <BsFileEarmarkExcel style={{ fontSize: "55px", color: "var(--text-2)" }} />
       <div className="tw-flex tw-w-full tw-max-w-[200px] tw-items-center tw-justify-center cl-text-body-sm tw-text-[var(--text-2)] ">
-        <span>This post is unavailable</span>
+        <span>{sceneOnly ? "This Scene is unavailable" : "This post is unavailable"}</span>
       </div>
     </div>
   ) : postData ? (

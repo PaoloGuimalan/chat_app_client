@@ -1,7 +1,7 @@
 import { hasRoleManagementCapabilities } from "@/app/tabs/realms/manage/manageTabs";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable react-hooks/exhaustive-deps */
-import { replyCardOf, replyTargetSummary } from "@/reusables/hooks/replyTargets";
+import { replyCardOf, replyTargetSummary, sentPostLabel } from "@/reusables/hooks/replyTargets";
 import {
   Fragment,
   memo,
@@ -2913,7 +2913,7 @@ function ConversationV2({
                       // A post sent with no note: say which post.
                       (replyingToMessage as any)?.postcard
                         ? replyTargetSummary((replyingToMessage as any).postcard)
-                        : "Sent a post"
+                        : sentPostLabel(replyingToMessage)
                     ) : replyingToMessage?.messageType === "text" &&
                     !String(replyingToMessage?.content ?? "").trim() &&
                     replyingToCard &&

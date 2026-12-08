@@ -3,8 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { IoImageOutline, IoTimeOutline } from "react-icons/io5";
 import CachedImage from "@/app/reusables/cachers/CachedImage";
+import LoadedPostItem from "@/app/tabs/profile/user/LoadedPostItem";
 import type { ReplyTargetCard } from "@/reusables/vars/interfaces";
-import { isReplyCardExpired } from "@/reusables/hooks/replyTargets";
+import { isReplyCardExpired, isScenePost } from "@/reusables/hooks/replyTargets";
 
 /**
  * The quoted card above a message that replies to - or sends - a post, a
@@ -20,6 +21,8 @@ function ReplyTargetPreview({
   card,
   yourReply,
   asMessage = false,
+  embedScene = false,
+  scene = false,
 }: {
   card: ReplyTargetCard;
   yourReply: boolean;
@@ -28,6 +31,8 @@ function ReplyTargetPreview({
    * one: drawn at full strength like any bubble - not the faded quote look.
    */
   asMessage?: boolean;
+  embedScene?: boolean;
+  scene?: boolean;
 }) {
   const navigate = useNavigate();
 
@@ -46,9 +51,12 @@ function ReplyTargetPreview({
   const expired = isReplyCardExpired(card, now);
   const unavailable = card.status === "unavailable";
   const live = !expired && !unavailable;
+  const scenePost = card.type === "post" && (scene || isScenePost(card));
+  const postId = card.content?.shared_post_id || card.id;
 
-  const kindLabel =
-    card.type === "moment"
+  const kindLabel = scenePost
+    ? "Scene"
+    : card.type === "moment"
       ? "Moment"
       : card.type === "thought"
         ? "Thought"
@@ -57,14 +65,14 @@ function ReplyTargetPreview({
           : "Post";
 
   const goneLine = unavailable
-    ? `This ${card.type} is no longer available`
+    ? `This ${scenePost ? "Scene" : card.type} is no longer available`
     : `${kindLabel} expired`;
 
   // Only a live feed post has somewhere to go today: moments get their
   // viewer in phase 2, and a thought is entirely on the card already.
   const opensPost = live && card.type === "post";
   const openTarget = () => {
-    if (opensPost) navigate(`/post/${card.content?.shared_post_id || card.id}`);
+    if (opensPost) navigate(scenePost ? `/scenes/${encodeURIComponent(postId)}` : `/post/${postId}`);
   };
 
   const thumbnail = live ? card.content?.thumbnail : null;
@@ -76,6 +84,14 @@ function ReplyTargetPreview({
     card.type === "moment" || (card.type === "post" && !!thumbnail);
   const text =
     card.type === "thought" ? card.content?.text : card.content?.caption;
+
+  if (live && scenePost && (asMessage || embedScene)) {
+    return (
+      <div className="div_messages_result_reply cl-scene-message-embed">
+        <LoadedPostItem key={postId} postID={postId} sceneOnly />
+      </div>
+    );
+  }
 
   return (
     <motion.div className="div_messages_result_reply tw-items-center">

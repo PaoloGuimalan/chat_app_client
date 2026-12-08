@@ -6,10 +6,30 @@ export const openStudioMoment = () => {
   window.location.assign(studioMomentUrl(window.location.pathname + window.location.search + window.location.hash));
 };
 
-export const openStudioScene = (communityId?: string) => {
+export interface StudioSceneProfileTag {
+  entityId: string;
+  handle: string;
+}
+
+export const openStudioScene = ({
+  communityId,
+  profileTag,
+}: {
+  communityId?: string;
+  profileTag?: StudioSceneProfileTag;
+} = {}) => {
   const { pathname, search, hash } = window.location;
-  const destination = communityId ? `&community=${encodeURIComponent(communityId)}` : "";
-  window.location.assign(`/studio/?compose=scene&from=webapp&returnTo=${encodeURIComponent(pathname + search + hash)}${destination}`);
+  const params = new URLSearchParams({
+    compose: "scene",
+    from: "webapp",
+    returnTo: pathname + search + hash,
+  });
+  if (communityId) params.set("community", communityId);
+  else if (profileTag?.entityId && profileTag.handle) {
+    params.set("tagEntityId", profileTag.entityId);
+    params.set("tagHandle", profileTag.handle);
+  }
+  window.location.assign(`/studio/?${params}`);
 };
 
 // Same-origin, same-tab receipt written only after Studio confirms publication.

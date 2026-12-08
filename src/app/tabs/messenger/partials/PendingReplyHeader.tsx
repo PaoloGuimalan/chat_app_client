@@ -71,7 +71,7 @@ function PendingReplyHeader({
     <>
       {label}
       {attached ? (
-        <ReplyTargetPreview card={attached} yourReply />
+        <ReplyTargetPreview card={attached} yourReply scene={target.postType === "scene"} />
       ) : (
         <ReplyingToPreview
           cnvs={target}

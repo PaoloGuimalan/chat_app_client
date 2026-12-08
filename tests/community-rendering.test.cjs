@@ -22,6 +22,7 @@ let previewPath = '/fixture', inView = false, viewEvents = [];
 let commentSaves = [];
 let mentionPeople = [];
 let reviewLoads = [];
+const postPreviews = new Map();
 const auth = { auth: true, user: { entity_id: 'viewer', userID: 'viewer-user', username: 'viewer', fullName: { firstName: 'Viewer', lastName: 'Person' }, profile: 'none' } };
 const plain = ({ children }) => React.createElement('div', null, children);
 const avatar = props => React.createElement('span', { 'data-avatar-id': props.entityId || props.id }, props.name);
@@ -69,6 +70,7 @@ Module._load = function (request, parent, isMain) {
       UpdatePostRequest: async (id) => ({ status: true, post: { post_id: id } }),
       CommentTypingBroadcastRequest() {},
       GetCommentsRequest: async () => ({ count: 0, results: [], next: null, previous: null }),
+      GetPostPreviewRequest: async ({ postID }) => postPreviews.get(postID) ?? null,
       NetworkOverviewRequest: async () => ({ connections: { results: mentionPeople }, following: { results: [] } }),
       SaveCommentRequest: (...args) => new Promise((resolve, reject) => commentSaves.push({ args, resolve, reject })),
     };
@@ -107,7 +109,7 @@ Module._load = function (request, parent, isMain) {
     return { Carousel: plain };
   if (request === '@/app/reusables/Modal')
     return { __esModule: true, default: props => props.component || props.content || props.children || null };
-  if (/(?:NewPostModal|SendPostModal|CreateMomentModal|EditPost|ChangePostAudience|EditTagsModal|ReportModal|MessageContent|HashtagField|PostEmojis|LinkPreviewCard|FeedReasonBanner|CachedImage|VideoPlayer|FittedPostMedia|OverlayLoader|OverlayMessage|PostCommentLoader|SharePostButton|LoadedPostItem)$/.test(request))
+  if (/(?:NewPostModal|SendPostModal|CreateMomentModal|EditPost|ChangePostAudience|EditTagsModal|ReportModal|MessageContent|HashtagField|PostEmojis|LinkPreviewCard|FeedReasonBanner|CachedImage|VideoPlayer|FittedPostMedia|OverlayLoader|OverlayMessage|PostCommentLoader|SharePostButton)$/.test(request) || (request === "./LoadedPostItem" && parent?.filename.endsWith("PostItem.tsx")))
     return { __esModule: true, default: () => null, NewPostModal: () => null };
   if (request.startsWith('@/'))
     request = path.join(root, request.slice(2));
@@ -124,9 +126,23 @@ const RemovedPostPreview = require('../src/app/tabs/moderation/RemovedPostPrevie
 const { SharedPostCard } = require('../src/app/tabs/moments/CreateMomentModal.tsx');
 const EditPost = require('../src/app/widgets/modals/EditPost/EditPost.tsx').default;
 const PostDestination = require('../src/app/reusables/PostDestination.tsx').default;
+const ProfileComposerContent = require('../src/app/reusables/ProfileComposerContent.tsx').default;
+const ReplyTargetPreview = require('../src/app/tabs/messenger/partials/ReplyTargetPreview.tsx').default;
+const SceneCard = require('../src/app/tabs/scenes/SceneCard.tsx').default;
+const { replyTargetSummary } = require('../src/reusables/hooks/replyTargets.ts');
+const { lastMessagePreview } = require('../src/app/tabs/messenger/conversationPreview.ts');
 const community = { realm_id: 'realm-community', entity_id: 'community', name: 'Garden Club', slug: 'garden-club', profile: 'none', is_private: false, is_member: true };
 const person = { id: 'author', type: 'user', details: { id: 'author-user', username: 'author', first_name: 'Alice', middle_name: 'N/A', last_name: 'Member', profile: 'none' } };
 const post = overrides => ({ post_id: 'post', caption: 'A contribution', entity: person, tagging: [], references: [], preview: [], score: { comments_count: 0, shares_count: 0 }, is_archived: false, is_shared: false, privacy_status: 'public', date_posted: '2026-10-25T00:00:00Z', content_type: 'text', on_feed: 'feed', ...overrides });
+const scenePost = overrides => post({
+  content_type: 'scene',
+  is_saved: true,
+  saves_count: 2,
+  score: { comments_count: 3, shares_count: 4 },
+  references: [{ reference: '/video.mp4', reference_media_type: 'video/mp4' }],
+  details: { duration_ms: 24000, has_audio: true, poster: { url: '/poster.jpg' } },
+  ...overrides,
+});
 const anonymous = post({ entity: null, is_anonymous: true, is_owner: true, community, entity_reaction: 'emoji', entity_reaction_is_anonymous: true });
 const render = (component, props) => { resetHooks.forEach(reset => reset()); return renderToStaticMarkup(React.createElement(component, props)); };
 
@@ -143,15 +159,8 @@ test('embedded readonly review content shares the review surface while ordinary 
   }
 });
 
-test('embedded Scenes use the video card and a Scene viewer mounts the stock comments alongside it', () => {
-  const scene = post({
-    content_type: 'scene',
-    is_saved: true,
-    saves_count: 2,
-    score: { comments_count: 3, shares_count: 4 },
-    references: [{ reference: '/video.mp4', reference_media_type: 'video/mp4' }],
-    details: { duration_ms: 24000, has_audio: true, poster: { url: '/poster.jpg' } },
-  });
+test('embedded Scenes use the video card and detail comments open only for the Comment shortcut', () => {
+  const scene = scenePost();
   const shared = new JSDOM(render(PostItem, { mp: scene, isSharePreview: true })).window.document;
   assert.equal(shared.querySelector('.cl-scene-card header').textContent.includes('Alice Member'), true);
   assert.equal(shared.querySelector('video').getAttribute('poster'), '/poster.jpg');
@@ -163,9 +172,156 @@ test('embedded Scenes use the video card and a Scene viewer mounts the stock com
 
   const viewer = new JSDOM(render(PostItem, { mp: scene, isSharePreview: false, sceneViewer: { back() {} } })).window.document;
   assert.ok(viewer.querySelector('.cl-scene-layout > .cl-scene-card video'));
-  const comments = viewer.querySelector('.cl-scene-layout > aside[aria-label="Comments"]');
+  assert.ok(viewer.querySelector('button[aria-label="Play Scene"]'));
+  assert.equal(viewer.querySelector('button[aria-label="Comments, 3 comments"]').getAttribute('aria-expanded'), 'false');
+  assert.equal(viewer.querySelector('textarea[placeholder="Write a comment..."]'), null);
+
+  const enteredViaComment = new JSDOM(render(PostItem, {
+    mp: scene, isSharePreview: false, sceneViewer: { back() {}, focusComments: true },
+  })).window.document;
+  const toggle = enteredViaComment.querySelector('button[aria-label="Comments, 3 comments"]');
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  const comments = enteredViaComment.getElementById(toggle.getAttribute('aria-controls'));
   assert.ok(comments.querySelector('button[aria-label="Back to previous view"]'));
   assert.ok(comments.querySelector('textarea[placeholder="Write a comment..."]'));
+});
+
+test('Scene detail toggles comments independently of video playback and restores focus on close', async () => {
+  const { render: mount, act, cleanup, fireEvent } = require('@testing-library/react');
+  resetHooks.forEach(reset => reset());
+  const view = mount(React.createElement(PostItem, {
+    mp: scenePost(), isSharePreview: false, sceneViewer: { back() {} },
+  }));
+  try {
+    const video = view.container.querySelector('video');
+    let paused = true;
+    Object.defineProperties(video, {
+      paused: { get: () => paused },
+      play: { value: async () => { paused = false; fireEvent.play(video); } },
+      pause: { value: () => { paused = true; fireEvent.pause(video); } },
+    });
+    fireEvent.click(view.getByRole('button', { name: 'Play Scene' }));
+    assert.equal(paused, false);
+    const commentButton = view.getByRole('button', { name: 'Comments, 3 comments' });
+    await act(async () => fireEvent.click(commentButton));
+    assert.equal(commentButton.getAttribute('aria-expanded'), 'true');
+    assert.equal(paused, false);
+    const composer = view.getByPlaceholderText('Write a comment...');
+    composer.focus();
+    fireEvent.keyDown(composer, { key: 'Escape' });
+    assert.equal(commentButton.getAttribute('aria-expanded'), 'false');
+    assert.equal(document.activeElement, commentButton);
+    assert.ok(view.container.querySelector('aside[inert]'));
+    fireEvent.click(view.getByRole('button', { name: 'Pause Scene' }));
+    assert.equal(paused, true);
+  } finally {
+    cleanup();
+  }
+});
+
+test('a visible feed Scene prefers sound, preserves a manual pause, and stops out of view', async () => {
+  const { render: mount, cleanup, act, fireEvent } = require('@testing-library/react');
+  let observe;
+  const previousObserver = window.IntersectionObserver;
+  window.IntersectionObserver = class {
+    constructor(callback) { observe = callback; }
+    observe() {}
+    disconnect() {}
+  };
+  const view = mount(React.createElement(SceneCard, { post: scenePost(), canInteract: false, autoPlay: true }));
+  try {
+    const video = view.container.querySelector('video');
+    let paused = true;
+    const attempts = [];
+    Object.defineProperties(video, {
+      paused: { get: () => paused },
+      play: { value: async () => {
+        attempts.push(video.muted);
+        if (attempts.length === 1) throw new window.DOMException('Autoplay blocked', 'NotAllowedError');
+        paused = false;
+        fireEvent.play(video);
+      } },
+      pause: { value: () => { paused = true; fireEvent.pause(video); } },
+    });
+    const visibility = ratio => act(async () => observe([{ isIntersecting: ratio > 0, intersectionRatio: ratio }]));
+    await visibility(0.3);
+    assert.deepEqual(attempts, []);
+    await visibility(0.6);
+    assert.deepEqual(attempts, [false, true]);
+    fireEvent.click(view.getByRole('button', { name: 'Pause Scene' }));
+    await visibility(0.9);
+    assert.equal(paused, true);
+    assert.equal(attempts.length, 2);
+    await visibility(0.3);
+    await visibility(0.7);
+    assert.equal(paused, false);
+    await visibility(0);
+    assert.equal(paused, true);
+  } finally {
+    cleanup();
+    window.IntersectionObserver = previousObserver;
+  }
+});
+
+test('the Scene seek band captures the pointer and clamps drags beyond both ends', () => {
+  const { render: mount, cleanup, fireEvent } = require('@testing-library/react');
+  const view = mount(React.createElement(SceneCard, { post: scenePost(), canInteract: false, viewer: true }));
+  try {
+    const video = view.container.querySelector('video');
+    const seek = view.getByRole('slider', { name: 'Seek Scene' });
+    const track = view.container.querySelector('.cl-scene-seek__track');
+    track.getBoundingClientRect = () => ({ left: 20, width: 200 });
+    let captured;
+    seek.setPointerCapture = (pointerId) => { captured = pointerId; };
+    const pointer = (target, type, clientX, clientY) => {
+      const event = new window.MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY });
+      Object.defineProperty(event, 'pointerId', { value: 7 });
+      fireEvent(target, event);
+    };
+    pointer(seek, 'pointerdown', 120, 10);
+    assert.equal(captured, 7);
+    assert.equal(video.currentTime, 12);
+    pointer(document.body, 'pointermove', 500, 300);
+    assert.equal(video.currentTime, 24);
+    pointer(document.body, 'pointerup', -100, -200);
+    assert.equal(video.currentTime, 0);
+    assert.equal(seek.parentElement.dataset.seeking, 'false');
+  } finally {
+    cleanup();
+  }
+});
+
+test('chat and Moments render a sent Scene as a playable card while regular shared posts retain their preview', async () => {
+  const { render: mount, cleanup, waitFor } = require('@testing-library/react');
+  const scene = scenePost({ post_id: 'shared-scene' });
+  const card = { type: 'post', id: scene.post_id, status: 'active', content: { postType: 'scene', caption: scene.caption } };
+  postPreviews.set(scene.post_id, scene);
+  resetHooks.forEach(reset => reset());
+  const chat = mount(React.createElement(ReplyTargetPreview, { card, asMessage: true, yourReply: true }));
+  try {
+    await waitFor(() => assert.ok(chat.getByRole('button', { name: 'Play Scene' })));
+    assert.equal(chat.getByRole('link', { name: 'Open Scene' }).getAttribute('href'), '/scenes/shared-scene');
+    assert.equal(replyTargetSummary(card), 'Sent a Scene · A contribution');
+    assert.equal(lastMessagePreview({ messageType: 'post', content: 'Sent a post', postType: 'scene' }, 'viewer').text, 'Sent a Scene');
+
+    const regularCard = { ...card, content: { caption: 'Ordinary post' } };
+    assert.match(render(ReplyTargetPreview, { card: regularCard, asMessage: true, yourReply: true }), /Ordinary post/);
+    assert.equal(replyTargetSummary(regularCard), 'Sent a post · Ordinary post');
+    assert.match(render(SharedPostCard, { post: scene }), /aria-label="Play Scene"/);
+    assert.doesNotMatch(render(SharedPostCard, { post: post() }), /cl-scene-card/);
+  } finally {
+    cleanup();
+    postPreviews.clear();
+  }
+});
+
+test('the community composer offers Scenes while other Studio composers also offer Moments', () => {
+  const props = { value: '', placeholder: 'Create a post', showMoments: true, showScenes: true, onOpen() {}, onChange() {} };
+  const labels = (communityId) => [...new JSDOM(render(ProfileComposerContent, {
+    ...props, communityId,
+  })).window.document.querySelectorAll('button')].map(button => button.textContent);
+  assert.deepEqual(labels('community'), ['Photos/Videos', 'Scenes', 'Post']);
+  assert.deepEqual(labels(), ['Photos/Videos', 'Moments', 'Scenes', 'Post']);
 });
 test('pending user, page and anonymous review cards render before engagement scores exist', () => {
   const pageAuthor = { id: 'page-author', type: 'realm', details: { name: 'Garden Page', slug: 'garden-page' } };

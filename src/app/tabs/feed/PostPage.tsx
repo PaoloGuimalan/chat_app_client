@@ -151,7 +151,7 @@ function PostPage() {
         />
       ) : post.content_type === "scene" ? (
         <PostItem
-          key={post.post_id}
+          key={`${post.post_id}:${location.key}`}
           isSharePreview={false}
           mp={post}
           sceneViewer={{ back: closeScene, focusComments: location.state?.focusSceneComments === true }}

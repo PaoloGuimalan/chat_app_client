@@ -9,6 +9,8 @@ import type { AuthenticationInterface, IPost } from "@/reusables/vars/interfaces
 import { AnonymousAvatar } from "./ContributionAuthor";
 import "@/styles/community-interaction.css";
 
+const SCENE_AVATAR_SIZE = 36;
+
 /** One identity preference for this post's reactions, comments and replies. */
 export default function CommunityInteractionMenu({
   post,
@@ -32,17 +34,17 @@ export default function CommunityInteractionMenu({
     : [fullName?.firstName, fullName?.middleName, fullName?.lastName]
       .filter(part => part && part !== "N/A").join(" ");
   const name = profileName || avatar.name || "My profile";
-  const profileAvatar = <Avatar id={actor} name={name} src={avatar.src} size={scene ? 26 : 24} />;
+  const profileAvatar = (size: number) => <Avatar id={actor} name={name} src={avatar.src} size={size} />;
   return canSwitch
     ? <MemberInteractionMenu actor={actor} postId={post.post_id} name={name} profileAvatar={profileAvatar} scene={scene} />
-    : <span className="cl-scene-identity-static" title={name}>{profileAvatar}</span>;
+    : <span className="cl-scene-identity-static" title={name}>{profileAvatar(SCENE_AVATAR_SIZE)}</span>;
 }
 
 function MemberInteractionMenu({ actor, postId, name, profileAvatar, scene }: {
   actor: string;
   postId: string;
   name: string;
-  profileAvatar: React.ReactNode;
+  profileAvatar: (size: number) => React.ReactNode;
   scene: boolean;
 }) {
   const [anonymous, setAnonymous] = useCommunityInteractionIdentity(actor, postId);
@@ -60,8 +62,8 @@ function MemberInteractionMenu({ actor, postId, name, profileAvatar, scene }: {
           title="Interact as"
           onClick={event => event.stopPropagation()}
         >
-          {anonymous ? <AnonymousAvatar size={scene ? 26 : 24} /> : profileAvatar}
-          <Icon n="expand_more" s={14} c={scene ? "currentColor" : "var(--text-3)"} />
+          {anonymous ? <AnonymousAvatar size={scene ? SCENE_AVATAR_SIZE : 24} /> : profileAvatar(scene ? SCENE_AVATAR_SIZE : 24)}
+          <Icon n="expand_more" s={scene ? 17 : 14} c={scene ? "currentColor" : "var(--text-3)"} />
         </button>
       </DropdownMenu.Trigger>
       {portalRoot && (
@@ -83,7 +85,7 @@ function MemberInteractionMenu({ actor, postId, name, profileAvatar, scene }: {
               onValueChange={value => setAnonymous(value === "anonymous")}
             >
               <DropdownMenu.RadioItem value="profile" aria-label={name} className="cl-community-interaction-menu__option">
-                {profileAvatar}<span>{name}</span>
+                {profileAvatar(24)}<span>{name}</span>
                 <DropdownMenu.ItemIndicator><Icon n="check" s={16} /></DropdownMenu.ItemIndicator>
               </DropdownMenu.RadioItem>
               <DropdownMenu.RadioItem value="anonymous" aria-label="Anonymous" className="cl-community-interaction-menu__option">

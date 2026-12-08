@@ -252,6 +252,8 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const sharedSceneFrame = useRef<HTMLDivElement>(null);
+  const resumeSceneVideo = useRef<HTMLVideoElement>();
   const [mediaShape, setMediaShape] = useState({ postId: "", aspect: 0 });
 
   const entityID = archive ? selfEntityId : params.entityID;
@@ -266,6 +268,10 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
       : `/${authentication.user.username}`;
   const archivePath = `${actingProfilePath}?feed=archives`;
   const current = moments?.[index];
+  const sharedId = isSharedMoment(current) ? mediaOf(current)?.reference : undefined;
+  const sharedPost = sharedId ? sharedPosts[sharedId] : undefined;
+  const sharedScene = sharedPost?.content_type === "scene";
+  const sharedKind = sharedScene ? "Scene" : "post";
   const author = current?.entity;
 
   const alert = (type: string, content: string) =>
@@ -379,14 +385,11 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
 
   // The original post of a shared moment.
   useEffect(() => {
-    const sharedId = isSharedMoment(current)
-      ? mediaOf(current)?.reference
-      : null;
     if (!sharedId || sharedId in sharedPosts) return;
     GetPostPreviewRequest({ postID: sharedId })
-      .then((post) => setSharedPosts((map) => ({ ...map, [sharedId]: post })))
+      .then((post) => setSharedPosts((map) => ({ ...map, [sharedId]: post && !post.deleted_at && !post.is_archived ? post : null })))
       .catch(() => setSharedPosts((map) => ({ ...map, [sharedId]: null })));
-  }, [current?.post_id]);
+  }, [sharedId]);
 
   // A photo without sound is a 30s still video: shown as its poster for its
   // whole length (the same picture, without loading the file). A photo WITH
@@ -411,7 +414,7 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
 
   // Photos and shared posts: a timer. Videos drive progress themselves.
   useEffect(() => {
-    if (!current || isVideo || stopped) return;
+    if (!current || isVideo || stopped || sharedScene || (sharedId && sharedPost === undefined)) return;
     const started = Date.now() - progress * photoMs;
     const timer = setInterval(() => {
       if (!archive && isExpired(current.expires_at)) {
@@ -427,7 +430,7 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
       }
     }, 60);
     return () => clearInterval(timer);
-  }, [current?.post_id, isVideo, stopped, photoMs, playbackRun]);
+  }, [current?.post_id, isVideo, stopped, photoMs, playbackRun, sharedId, sharedPost, sharedScene]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -436,11 +439,23 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
     else video.play().catch(() => {});
   }, [stopped, current?.post_id, mobile]);
 
+  useEffect(() => {
+    const video = sharedSceneFrame.current?.querySelector("video");
+    if (stopped && video && !video.paused) {
+      resumeSceneVideo.current = video;
+      video.pause();
+    } else if (!stopped) {
+      if (video && resumeSceneVideo.current === video) video.play().catch(() => {});
+      resumeSceneVideo.current = undefined;
+    }
+  }, [stopped, current?.post_id, sharedScene, mobile]);
+
   // ← / → / space, unless typing a reply.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
       if (target?.tagName === "INPUT" || target?.tagName === "TEXTAREA") return;
+      if (sharedScene && event.key !== "Escape" && target instanceof Element && target.closest(".cl-scene-share-embed")) return;
       if (mobile && (holdForInput || reporting || target?.closest('button,a,[role="dialog"]'))) return;
       if (event.key === "ArrowRight") next();
       else if (event.key === "ArrowLeft") { if (mobile) previousOnMobile(); else prev(); }
@@ -518,9 +533,6 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
     : 0;
   const audience = audienceOf(current?.privacy_status);
   const media = mediaOf(current);
-  const sharedPost = isSharedMoment(current)
-    ? sharedPosts[media?.reference]
-    : undefined;
   const newCount = order.filter((entry) => entry.has_unseen).length;
 
   // The side panel (and, beside the stage, the author rail) spans exactly the
@@ -751,13 +763,20 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
         }}
       >
         <div
+          ref={sharedScene ? sharedSceneFrame : undefined}
           style={{
             pointerEvents: "auto",
             maxHeight: "100%",
-            overflow: "hidden",
+            overflow: sharedScene ? "auto" : "hidden",
           }}
           onClick={(e) => e.stopPropagation()}
           onPointerDown={event => { if (mobile) event.stopPropagation(); }}
+          onTimeUpdateCapture={sharedScene ? (event) => {
+            if (!(event.target instanceof HTMLVideoElement)) return;
+            const { duration, currentTime } = event.target;
+            if (Number.isFinite(duration) && duration > 0) setProgress(currentTime / duration);
+          } : undefined}
+          onEndedCapture={sharedScene ? next : undefined}
         >
           {sharedPost ? (
             <SharedPostCard
@@ -1121,7 +1140,7 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
                   >
                     <Icon n={audience.icon} s={12} />
                     {audience.label}
-                    {isSharedMoment(current) ? " · shared a post" : ""} · posted{" "}
+                    {isSharedMoment(current) ? ` · shared a ${sharedKind}` : ""} · posted{" "}
                     {timeAgoLabel(current.date_posted)} · {index + 1} of{" "}
                     {moments!.length}
                   </span>
@@ -1266,7 +1285,7 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
                   }}
                 >
                   {isSharedMoment(current)
-                    ? "shared post"
+                    ? `shared ${sharedKind}`
                     : // what it was MADE from: a photo with sound plays as
                       // a video but is still a photo
                       current.details?.source === "photo" || !isVideo

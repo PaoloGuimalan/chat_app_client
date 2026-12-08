@@ -1,7 +1,7 @@
 import { Avatar, Btn, Icon } from "@/reusables/design";
 import type { AuthenticationInterface } from "@/reusables/vars/interfaces";
 import { getActiveAvatar } from "@/reusables/hooks/reusable";
-import { openStudioMoment, openStudioScene } from "@/reusables/hooks/studio";
+import { openStudioMoment, openStudioScene, type StudioSceneProfileTag } from "@/reusables/hooks/studio";
 import { useSelector } from "react-redux";
 import "@/styles/profile-composer.css";
 
@@ -11,15 +11,19 @@ export default function ProfileComposerContent({
   value,
   onChange,
   onOpen,
-  showStudio = false,
+  showMoments = false,
+  showScenes = false,
   communityId,
+  profileTag,
 }: {
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
   onOpen: (withImage: boolean) => void;
-  showStudio?: boolean;
+  showMoments?: boolean;
+  showScenes?: boolean;
   communityId?: string;
+  profileTag?: StudioSceneProfileTag;
 }) {
   const authentication = useSelector(
     (state: { authentication: AuthenticationInterface }) => state.authentication,
@@ -66,17 +70,17 @@ export default function ProfileComposerContent({
           <Icon n="image" s={20} c="var(--green)" />
           Photos/Videos
         </button>
-        {showStudio && (
-          <>
-            <button className="cl-profile-composer-media" type="button" onClick={openStudioMoment}>
-              <Icon n="timelapse" s={20} c="var(--brand)" />
-              Moments
-            </button>
-            <button className="cl-profile-composer-media" type="button" onClick={() => openStudioScene(communityId)}>
-              <Icon n="movie" s={20} c="var(--brand)" />
-              Scenes
-            </button>
-          </>
+        {showMoments && !communityId && (
+          <button className="cl-profile-composer-media" type="button" onClick={openStudioMoment}>
+            <Icon n="timelapse" s={20} c="var(--brand)" />
+            Moments
+          </button>
+        )}
+        {showScenes && (
+          <button className="cl-profile-composer-media" type="button" onClick={() => openStudioScene({ communityId, profileTag })}>
+            <Icon n="movie" s={20} c="var(--brand)" />
+            Scenes
+          </button>
         )}
         <Btn size="sm" style={{ marginLeft: "auto", opacity: value.trim() ? 1 : 0.7 }} onClick={() => onOpen(false)}>
           Post

@@ -5,7 +5,7 @@ import { communityProfilePath } from "@/reusables/routing/communityPaths";
 import CommunityInteractionMenu from "@/app/reusables/CommunityInteractionMenu";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // import React from 'react'
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import DOMPurify from "dompurify";
 import {
   highlightHashtags,
@@ -92,8 +92,13 @@ function PostItem({
   const isScene = postState.content_type === "scene";
   const [sceneCaptionExpanded, setSceneCaptionExpanded] = useState(false);
   const [sceneSavePending, setSceneSavePending] = useState(false);
+  const [sceneComments, setSceneComments] = useState<"unopened" | "entering" | "open" | "closed">(
+    sceneViewer?.focusComments ? "entering" : "unopened",
+  );
   const saveRequest = useRef(false);
-  const sceneThread = useRef<HTMLDivElement>(null);
+  const sceneThread = useRef<HTMLElement>(null);
+  const sceneCommentButton = useRef<HTMLButtonElement>(null);
+  const sceneCommentsId = useId();
   const priorSceneReaction = useRef<string | null>(null);
   const canInteract = !readOnly && authentication.auth === true &&
     (!postState.community?.is_private || postState.community.is_member);
@@ -307,10 +312,11 @@ function PostItem({
   };
 
   const sceneSave = { toggle: toggleSceneSave, pending: sceneSavePending };
+  const headerAvatarSize = isScene ? 44 : 35;
   const postHeader = (
     <div className={`tw-w-full tw-flex tw-gap-[7px] ${isScene ? "tw-items-start" : "tw-items-center"}`}>
-      <div className={`tw-w-[35px] tw-h-[35px] tw-mr-[10px]${isScene ? " tw-shrink-0" : ""}`}>
-        {postAuthorAvatar(35)}
+      <div className={isScene ? "cl-scene-header-avatar" : "tw-w-[35px] tw-h-[35px] tw-mr-[10px]"}>
+        {postAuthorAvatar(headerAvatarSize)}
       </div>
       <div className="tw-flex tw-flex-1 tw-min-w-0 tw-flex-col tw-items-start tw-gap-[2px]">
         <div className="tw-text-left tw-flex tw-flex-wrap tw-items-baseline">
@@ -341,7 +347,7 @@ function PostItem({
           <PostDestination post={postState} />
         </div>
         <span className="cl-text-caption">
-          <PostPrivacyIcon community={postState.community} status={postState.privacy_status} />
+          <PostPrivacyIcon community={postState.community} status={postState.privacy_status} size={isScene ? 17 : undefined} />
           {dateposted}
           {(postState.is_edited || postState.updated_at) && <span className="cl-post-edited" title={postState.updated_at ? `Edited ${new Date(postState.updated_at).toLocaleString()}` : "Edited"}>· Edited</span>}
         </span>
@@ -410,6 +416,7 @@ function PostItem({
       {toggleSendPostModal && (
         <SendPostModal
           postID={postState.post_id}
+          postType={postState.content_type}
           onClose={() => { settoggleSendPostModal(false); refreshSceneShareTotal(); }}
         />
       )}
@@ -452,10 +459,15 @@ function PostItem({
   );
 
   if (isScene) {
-    const openComments = () => {
+    const sceneCommentsOpen = sceneComments === "open" || sceneComments === "entering";
+    const closeComments = () => {
+      if (sceneThread.current?.contains(document.activeElement)) sceneCommentButton.current?.focus();
+      setSceneComments("closed");
+    };
+    const toggleComments = () => {
       if (sceneViewer) {
-        sceneThread.current?.scrollIntoView({ block: "nearest" });
-        sceneThread.current?.querySelector("textarea")?.focus();
+        if (sceneCommentsOpen) closeComments();
+        else setSceneComments("open");
       } else {
         navigate(`/scenes/${encodeURIComponent(postState.post_id)}`, {
           state: { sceneBackTo: location.pathname + location.search + location.hash, focusSceneComments: true },
@@ -467,6 +479,11 @@ function PostItem({
       <div
         ref={ref}
         className={`cl-post-item-shell tw-w-full tw-relative${sceneViewer ? " cl-scene-layout" : ""}`}
+        data-comments-open={sceneViewer ? sceneCommentsOpen : undefined}
+        data-comments-entering={sceneComments === "entering" || undefined}
+        onAnimationEnd={sceneComments === "entering" ? (event) => {
+          if (event.animationName === "cl-scene-panel-enter") setSceneComments("open");
+        } : undefined}
       >
         {statusOverlays}
         {shareModals}
@@ -478,9 +495,10 @@ function PostItem({
           post={postState}
           header={postHeader}
           viewer={Boolean(sceneViewer)}
-          visible={isInView}
+          autoPlay={!sceneViewer && !isSharePreview && !readOnly && !postState.is_archived}
           canInteract={canInteract}
-          onComment={openComments}
+          commentPanel={sceneViewer ? { id: sceneCommentsId, open: sceneCommentsOpen, trigger: sceneCommentButton } : undefined}
+          onComment={toggleComments}
           caption={
             <>
               <span
@@ -511,14 +529,34 @@ function PostItem({
           }}
         />
         {sceneViewer && (
-          <aside ref={sceneThread} className="cl-scene-layout__comments" aria-label="Comments">
-            <h1 className="cl-scene-layout__heading">
-              <button className="cl-scene-layout__back" type="button" onClick={sceneViewer.back} aria-label="Back to previous view">
-                <PiArrowLeft size={23} aria-hidden="true" />
-              </button>
-              Comments
-            </h1>
-            <div className="cl-scene-layout__thread">{comments}</div>
+          <aside
+            ref={sceneThread}
+            id={sceneCommentsId}
+            className="cl-scene-layout__comments"
+            aria-hidden={!sceneCommentsOpen}
+            aria-label="Comments"
+            {...(!sceneCommentsOpen && { inert: "" })}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !event.defaultPrevented) {
+                event.stopPropagation();
+                closeComments();
+              }
+            }}
+          >
+            {sceneComments !== "unopened" && (
+              <div className="cl-scene-layout__panel">
+                <div className="cl-scene-layout__heading">
+                  <button className="cl-scene-layout__button" type="button" onClick={sceneViewer.back} aria-label="Back to previous view" tabIndex={sceneCommentsOpen ? 0 : -1}>
+                    <PiArrowLeft size={25} aria-hidden="true" />
+                  </button>
+                  <h1>Comments</h1>
+                  <button className="cl-scene-layout__button" type="button" onClick={closeComments} aria-label="Close comments" tabIndex={sceneCommentsOpen ? 0 : -1}>
+                    <IoMdClose size={24} aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="cl-scene-layout__thread">{comments}</div>
+              </div>
+            )}
           </aside>
         )}
       </div>

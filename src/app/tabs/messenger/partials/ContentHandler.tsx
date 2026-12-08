@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useInView } from "framer-motion";
 import { useSelector } from "react-redux";
 import ReplyingToPreview from "./ReplyingToPreview";
 import ReplyTargetPreview from "./ReplyTargetPreview";
-import { replyCardOf } from "@/reusables/hooks/replyTargets";
+import { isScenePost, replyCardOf, sentPostLabel } from "@/reusables/hooks/replyTargets";
 import MessageOptions from "../MessageOptions";
 import FileMessageCard from "./FileMessageCard";
 import { messageFileUrl } from "./fileMessage";
@@ -351,13 +351,17 @@ function ContentHandler({
   // server-built as `postcard`, is the whole message. Older stored sends (an
   // empty text reply to a post) still take the same path via replyCard.
   const isPostMessage = cnvs.messageType === "post";
-  const postCard: ReplyTargetCard | null = isPostMessage ? ((cnvs as any).postcard ?? null) : null;
+  const postCard: ReplyTargetCard | null = isPostMessage ? (cnvs.postcard ?? null) : null;
   const isCardOnly =
     !!postCard ||
     (!!replyCard && replyCard.type !== "message" && !String(cnvs.content ?? "").trim());
+  const isSceneShare = cnvs.postType === "scene";
 
   const renderReplyLabel = () => {
-    if (postCard) return <span className="span_sender_reply_label">sent a post</span>;
+    if (postCard || replyCard?.type === "post") {
+      const sentScene = isSceneShare || isScenePost(postCard ?? replyCard);
+      return <span className="span_sender_reply_label">{sentScene ? "sent a Scene" : "sent a post"}</span>;
+    }
     if (!replyCard) return null;
 
     if (replyCard.type === "message") {
@@ -371,10 +375,6 @@ function ContentHandler({
               : `${getMemberInfo(repliedMessage.sender)}`}
         </span>
       );
-    }
-
-    if (replyCard.type === "post") {
-      return <span className="span_sender_reply_label">sent a post</span>;
     }
 
     const owner =
@@ -429,7 +429,7 @@ function ContentHandler({
     }
 
     return (
-      <ReplyTargetPreview card={replyCard} yourReply={isCurrentUserSender} />
+      <ReplyTargetPreview card={replyCard} yourReply={isCurrentUserSender} embedScene scene={isSceneShare} />
     );
   };
   const reactionPillStyle =
@@ -666,13 +666,13 @@ function ContentHandler({
                 what the old pipeline did for mentions and bare URLs.
               */}
               {messageCard && (
-                <ReplyTargetPreview card={messageCard} yourReply={isCurrentUserSender} asMessage />
+                <ReplyTargetPreview card={messageCard} yourReply={isCurrentUserSender} asMessage scene={isSceneShare} />
               )}
               {!isCardOnly && (
                 <MessageContent
                   // A post message without its card (an older server) says
                   // what it is rather than showing the post id.
-                  content={isPostMessage ? "Sent a post" : cnvs.content}
+                  content={isPostMessage ? sentPostLabel(cnvs) : cnvs.content}
                   members={members ?? []}
                   commands={commands ?? []}
                 />
