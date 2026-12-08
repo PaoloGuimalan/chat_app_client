@@ -18,7 +18,7 @@ const root = path.join(__dirname, '../src');
 const resetHooks = [];
 let showMenus = false, commentRows = [], mediaModal = false;
 let editFooter, editUploads = [];
-let previewPath = '/fixture', previewState, inView = false, viewEvents = [];
+let previewPath = '/fixture', previewState, onNavigate, inView = false, viewEvents = [];
 let commentSaves = [];
 let mentionPeople = [];
 let reviewLoads = [];
@@ -57,7 +57,7 @@ Module._load = function (request, parent, isMain) {
   if (request === 'react-redux')
     return { useSelector: fn => fn({ authentication: auth, emojilist: [], screensizelistener: { W: 1200, H: 900 } }) };
   if (request === 'react-router-dom')
-    return { useNavigate: () => () => { }, useLocation: () => ({ pathname: previewPath, search: '', hash: '', state: previewState }), useSearchParams: () => [new URLSearchParams(), () => {}],
+    return { useNavigate: () => (...args) => onNavigate?.(...args), useLocation: () => ({ pathname: previewPath, search: '', hash: '', state: previewState }), useSearchParams: () => [new URLSearchParams(), () => {}],
       Link: ({ to, state, ...props }) => React.createElement('a', { href: to, ...props }) };
   if (request === 'framer-motion')
     return { useInView: () => inView, motion: new Proxy({}, { get: (_, tag) => ({ children, ...props }) => React.createElement(tag, { className: props.className }, children) }) };
@@ -193,23 +193,32 @@ test('embedded Scenes use the video card and detail comments open only for the C
   assert.ok(comments.querySelector('textarea[placeholder="Write a comment..."]'));
 });
 
-test('a Scene opened from its card starts playback with sound', async () => {
+test('opening a feed Scene carries its current time into viewer playback', () => {
   const { render: mount, cleanup, fireEvent } = require('@testing-library/react');
   const prototype = window.HTMLMediaElement.prototype;
   const play = prototype.play;
   const attempts = [];
   prototype.play = async function () {
-    attempts.push(this.muted);
+    attempts.push({ muted: this.muted, time: this.currentTime });
     fireEvent.play(this);
   };
   try {
-    previewState = { playSceneOnOpen: true };
+    const card = mount(React.createElement(SceneCard, { post: scenePost() }));
+    card.container.querySelector('video').currentTime = 12.75;
+    let navigation;
+    onNavigate = (path, options) => { navigation = { path, options }; };
+    fireEvent.click(card.getByRole('link', { name: 'Open Scene' }));
+    assert.equal(navigation?.path, '/scenes/post');
+    assert.equal(navigation.options.state.sceneStartTime, 12.75);
+    card.unmount();
+    previewState = navigation.options.state;
     const view = mount(React.createElement(SceneCard, { post: scenePost(), viewer: true }));
-    assert.deepEqual(attempts, [false]);
+    assert.deepEqual(attempts, [{ muted: false, time: 12.75 }]);
     assert.equal(view.getByRole('button', { name: 'Pause Scene' }).disabled, false);
   } finally {
     cleanup();
     previewState = undefined;
+    onNavigate = undefined;
     prototype.play = play;
   }
 });
@@ -394,6 +403,12 @@ test('chat and Moments render a sent Scene as a playable card while regular shar
     fireEvent.click(chat.getByRole('button', { name: 'Play Scene' }));
     assert.equal(mutedAtPlay, false);
     assert.equal(chat.getByRole('link', { name: 'Open Scene' }).getAttribute('href'), '/scenes/shared-scene');
+    video.currentTime = 5.4;
+    let navigation;
+    onNavigate = (path, options) => { navigation = { path, options }; };
+    fireEvent.click(chat.getByRole('link', { name: 'Open Scene' }));
+    assert.equal(navigation?.path, '/scenes/shared-scene');
+    assert.equal(navigation.options.state.sceneStartTime, 5.4);
     assert.equal(chat.queryByRole('group', { name: 'Post actions' }), null);
     assert.equal(chat.queryByRole('button', { name: 'Post options' }), null);
     assert.equal(chat.container.querySelector('.cl-scene-card__rail'), null);
@@ -409,6 +424,7 @@ test('chat and Moments render a sent Scene as a playable card while regular shar
     assert.doesNotMatch(render(SharedPostCard, { post: post() }), /cl-scene-card/);
   } finally {
     cleanup();
+    onNavigate = undefined;
     postPreviews.clear();
   }
 });

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { IoVolumeHighOutline, IoVolumeMuteOutline } from "react-icons/io5";
 import { PiArrowLeft, PiBookmarkSimple, PiBookmarkSimpleFill, PiChatCircle, PiPauseFill, PiPlayFill } from "react-icons/pi";
 import CommunityInteractionMenu from "@/app/reusables/CommunityInteractionMenu";
@@ -48,9 +48,14 @@ export default function SceneCard({
   reaction: { count: number; pending: boolean; onStart: (value: string | null) => void; onFinish: (saved: boolean) => void };
 }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const playOnOpen = viewer && location.state?.playSceneOnOpen === true;
+  const startTime: unknown = location.state?.sceneStartTime;
   const watchPath = `/scenes/${encodeURIComponent(post.post_id)}`;
-  const backTo = location.pathname + location.search + location.hash;
+  const watchState = {
+    sceneBackTo: location.pathname + location.search + location.hash,
+    playSceneOnOpen: true,
+  };
   const source = post.references.find((reference) => reference.reference_media_type.includes("video"))?.reference;
   const root = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -101,14 +106,30 @@ export default function SceneCard({
     const media = video.current;
     if (!viewer || !media) return;
     let active = true;
-    if (playOnOpen && media.paused) startPlayback(media, true, () => active);
+    if (playOnOpen) {
+      if (typeof startTime === "number" && Number.isFinite(startTime) && startTime > 0) {
+        // Before metadata arrives, currentTime sets the starting position.
+        media.currentTime = startTime;
+        setCurrent(startTime);
+      }
+      if (media.paused) startPlayback(media, true, () => active);
+    }
     return () => {
       active = false;
       if (!media.paused) media.pause();
     };
-  }, [playOnOpen, source, viewer]);
+  }, [playOnOpen, source, startTime, viewer]);
 
   useEffect(() => () => clearSeekListeners.current?.(), [source]);
+
+  const openScene = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey ||
+        event.ctrlKey || event.shiftKey || event.altKey) return;
+    const time = video.current?.currentTime ?? 0;
+    if (!Number.isFinite(time) || time <= 0) return;
+    event.preventDefault();
+    navigate(watchPath, { state: { ...watchState, sceneStartTime: time } });
+  };
 
   const togglePlayback = () => {
     const media = video.current;
@@ -194,7 +215,7 @@ export default function SceneCard({
         )}
       </div>
       {!viewer && !readOnly && (
-        <Link className="cl-scene-card__open" to={watchPath} state={{ sceneBackTo: backTo, playSceneOnOpen: true }} aria-label="Open Scene" />
+        <Link className="cl-scene-card__open" to={watchPath} state={watchState} onClick={openScene} aria-label="Open Scene" />
       )}
       {viewer && source && !videoError && (
         <button className="cl-scene-card__open cl-scene-card__play-surface" type="button" onClick={togglePlayback} aria-label={playbackLabel}>
