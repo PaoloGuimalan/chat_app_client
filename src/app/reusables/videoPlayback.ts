@@ -120,9 +120,31 @@ export function startPlayback(
   });
 }
 
-type FeedVideo = { video: HTMLVideoElement; canStart: () => boolean; started: boolean };
+type FeedVideo = { target: HTMLElement; video: HTMLVideoElement; canStart: () => boolean; started: boolean };
+const FEED_AUTOPLAY_SETTLE_MS = 80;
 const fullyVisibleFeedVideos = new Set<FeedVideo>();
 let autoplayingFeedVideo: FeedVideo | undefined;
+let choosingFeedVideo = false;
+
+function chooseFeedVideo() {
+  choosingFeedVideo = false;
+  let next: FeedVideo | undefined;
+  let top = Infinity;
+  let left = Infinity;
+  for (const candidate of fullyVisibleFeedVideos) {
+    const rect = candidate.target.getBoundingClientRect();
+    if (rect.top < top || (rect.top === top && rect.left < left)) {
+      next = candidate;
+      top = rect.top;
+      left = rect.left;
+    }
+  }
+  autoplayingFeedVideo = next;
+  if (next?.canStart() && next.video.paused && !next.video.ended) {
+    next.started = true;
+    startPlayback(next.video, true, () => autoplayingFeedVideo === next && next.started);
+  }
+}
 
 /** The full-card observer controls autoplay only. Manual play never claims it. */
 export function observeFeedAutoplay(
@@ -130,21 +152,22 @@ export function observeFeedAutoplay(
   video: HTMLVideoElement,
   canStart: () => boolean,
 ) {
-  const candidate: FeedVideo = { video, canStart, started: false };
+  const candidate: FeedVideo = { target, video, canStart, started: false };
   let observing = true;
   const update = (visible: boolean) => {
     if (visible) fullyVisibleFeedVideos.add(candidate);
     else fullyVisibleFeedVideos.delete(candidate);
-    const next = fullyVisibleFeedVideos.values().next().value;
-    if (next === autoplayingFeedVideo) return;
+    if (autoplayingFeedVideo && fullyVisibleFeedVideos.has(autoplayingFeedVideo)) return;
     if (autoplayingFeedVideo?.started) {
       autoplayingFeedVideo.started = false;
       autoplayingFeedVideo.video.pause();
     }
-    autoplayingFeedVideo = next;
-    if (next?.canStart() && next.video.paused && !next.video.ended) {
-      next.started = true;
-      startPlayback(next.video, true, () => autoplayingFeedVideo === next && next.started);
+    autoplayingFeedVideo = undefined;
+    if (fullyVisibleFeedVideos.size && !choosingFeedVideo) {
+      // The browser can report fully visible cards in separate layout passes,
+      // particularly when video metadata changes an ordinary post's height.
+      choosingFeedVideo = true;
+      window.setTimeout(chooseFeedVideo, FEED_AUTOPLAY_SETTLE_MS);
     }
   };
   const observer = new window.IntersectionObserver(([entry]) => {

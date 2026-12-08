@@ -263,10 +263,13 @@ test('a visible feed Scene prefers sound, preserves a manual pause, and stops ou
   }
 });
 
-test('feed autoplay requires a complete card and manual playback stays independent', () => {
+test('three fully visible feed cards pick the topmost, then keep the current winner', () => {
   const { observeFeedAutoplay, takeManualFeedPlayback } = require('../src/app/reusables/videoPlayback.ts');
   const previous = window.IntersectionObserver;
+  const previousTimeout = window.setTimeout;
   const observers = [];
+  const timers = [];
+  window.setTimeout = callback => timers.push(callback);
   window.IntersectionObserver = class {
     constructor(callback, options) { this.show = callback; this.threshold = options.threshold; }
     observe(target) { this.target = target; observers.push(this); }
@@ -278,34 +281,45 @@ test('feed autoplay requires a complete card and manual playback stays independe
     play() { this.paused = false; return Promise.resolve(); },
     pause() { this.paused = true; },
   });
-  const first = player(), second = player();
-  const firstCard = document.createElement('article'), secondCard = document.createElement('article');
-  const cleanFirst = observeFeedAutoplay(firstCard, first, () => true);
-  const cleanSecond = observeFeedAutoplay(secondCard, second, () => true);
+  const players = [player(), player(), player()];
+  const cards = players.map((_, index) => {
+    const card = document.createElement('article');
+    card.getBoundingClientRect = () => ({ top: index * 200, left: 0 });
+    return card;
+  });
+  const clean = cards.map((card, index) => observeFeedAutoplay(card, players[index], () => true));
   const show = (index, ratio) => observers[index].show([{ isIntersecting: ratio > 0, intersectionRatio: ratio }]);
+  const flush = () => timers.splice(0).forEach(callback => callback());
+  const playing = () => players.map(video => !video.paused);
   try {
-    assert.equal(observers[0].target, firstCard);
+    assert.equal(observers[0].target, cards[0]);
     assert.equal(observers[0].threshold, 1);
     show(0, 0.99);
-    assert.equal(first.paused, true);
-    show(0, 1);
+    flush();
+    assert.deepEqual(playing(), [false, false, false]);
+    show(2, 1);
     show(1, 1);
-    assert.equal(first.paused, false);
-    assert.equal(second.paused, true);
-    show(0, 0.8);
-    assert.equal(first.paused, true);
-    assert.equal(second.paused, false);
-    takeManualFeedPlayback(first);
-    first.play();
     show(0, 1);
+    flush();
+    assert.deepEqual(playing(), [true, false, false]);
+    show(0, 0.8);
+    flush();
+    assert.deepEqual(playing(), [false, true, false]);
+    show(0, 1);
+    flush();
+    assert.deepEqual(playing(), [false, true, false]);
+    takeManualFeedPlayback(players[2]);
+    players[2].play();
+    assert.deepEqual(playing(), [false, true, true]);
+    show(2, 0.6);
     show(1, 0.8);
-    show(0, 0.6);
-    assert.equal(first.paused, false);
-    assert.equal(second.paused, true);
+    flush();
+    assert.deepEqual(playing(), [true, false, true]);
   } finally {
-    cleanFirst();
-    cleanSecond();
+    clean.forEach(dispose => dispose());
+    flush();
     window.IntersectionObserver = previous;
+    window.setTimeout = previousTimeout;
   }
 });
 
