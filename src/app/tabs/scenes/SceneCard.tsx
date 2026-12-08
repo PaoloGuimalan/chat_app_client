@@ -21,6 +21,7 @@ export default function SceneCard({
   autoPlay,
   viewer = false,
   canInteract,
+  showActions = true,
   commentPanel,
   onComment,
   share,
@@ -33,6 +34,7 @@ export default function SceneCard({
   autoPlay: boolean;
   viewer?: boolean;
   canInteract: boolean;
+  showActions?: boolean;
   commentPanel?: { id: string; open: boolean; trigger: RefObject<HTMLButtonElement> };
   onComment: () => void;
   share: { toFeed: () => void; inMessage: () => void; toMoment: () => void };
@@ -193,7 +195,7 @@ export default function SceneCard({
         </div>
       )}
       <div className="cl-scene-card__caption">{caption}</div>
-      {!readOnly && (
+      {!readOnly && showActions && (
         <div className="cl-scene-card__rail">
           <div className="cl-scene-card__actions" role="group" aria-label="Post actions">
             {canInteract && <SceneReactionButton post={post} {...reaction} />}

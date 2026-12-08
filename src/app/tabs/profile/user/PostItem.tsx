@@ -60,6 +60,7 @@ function PostItem({
   show_archived,
   embedded = false,
   sceneViewer,
+  showSceneActions = true,
 }: {
   isSharePreview: boolean;
   mp: IPost;
@@ -67,6 +68,7 @@ function PostItem({
   /** Review/archive cards already provide their own outer surface. */
   embedded?: boolean;
   sceneViewer?: { back: () => void; focusComments?: boolean };
+  showSceneActions?: boolean;
 }) {
   const authentication: AuthenticationInterface = useSelector(
     (state: any) => state.authentication,
@@ -352,7 +354,7 @@ function PostItem({
           {(postState.is_edited || postState.updated_at) && <span className="cl-post-edited" title={postState.updated_at ? `Edited ${new Date(postState.updated_at).toLocaleString()}` : "Edited"}>· Edited</span>}
         </span>
       </div>
-      {authentication.auth && !readOnly && (
+      {authentication.auth && !readOnly && (!isScene || showSceneActions) && (
         <PostOptions
           post={postState}
           saveAction={isScene ? sceneSave : undefined}
@@ -496,6 +498,7 @@ function PostItem({
           header={postHeader}
           viewer={Boolean(sceneViewer)}
           autoPlay={!sceneViewer && !isSharePreview && !readOnly && !postState.is_archived}
+          showActions={showSceneActions}
           canInteract={canInteract}
           commentPanel={sceneViewer ? { id: sceneCommentsId, open: sceneCommentsOpen, trigger: sceneCommentButton } : undefined}
           onComment={toggleComments}

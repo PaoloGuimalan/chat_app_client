@@ -46,7 +46,11 @@ function LoadedPostItem({ postID, readOnly = false, sceneOnly = false }: {
       </div>
     </div>
   ) : postData ? (
-    <PostItem isSharePreview={true} mp={{ ...postData, read_only: readOnly || postData.read_only }} />
+    <PostItem
+      isSharePreview={true}
+      showSceneActions={!sceneOnly}
+      mp={{ ...postData, read_only: readOnly || postData.read_only }}
+    />
   ) : (
     <div className="cl-feed-card cl-feed-card--loading tw-flex tw-w-full tw-h-auto tw-min-h-[350px] tw-items-center tw-justify-center tw-border tw-border-[var(--border)] tw-rounded-[var(--r-md)]">
       <div id="div_conversation_content_loader">

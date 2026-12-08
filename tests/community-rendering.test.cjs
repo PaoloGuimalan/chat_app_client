@@ -301,6 +301,10 @@ test('chat and Moments render a sent Scene as a playable card while regular shar
   try {
     await waitFor(() => assert.ok(chat.getByRole('button', { name: 'Play Scene' })));
     assert.equal(chat.getByRole('link', { name: 'Open Scene' }).getAttribute('href'), '/scenes/shared-scene');
+    assert.equal(chat.queryByRole('group', { name: 'Post actions' }), null);
+    assert.equal(chat.queryByRole('button', { name: 'Post options' }), null);
+    assert.equal(chat.container.querySelector('.cl-scene-card__rail'), null);
+    assert.ok(chat.container.querySelector('.cl-scene-header-avatar'));
     assert.equal(replyTargetSummary(card), 'Sent a Scene · A contribution');
     assert.equal(lastMessagePreview({ messageType: 'post', content: 'Sent a post', postType: 'scene' }, 'viewer').text, 'Sent a Scene');
 
