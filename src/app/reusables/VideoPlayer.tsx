@@ -30,6 +30,8 @@ import {
   readPlayback,
   registerPlayback,
   startPlayback,
+  observeFeedAutoplay,
+  takeManualFeedPlayback,
   type PlaybackClaim,
   type PlaybackEntry,
   type PlaybackState,
@@ -139,6 +141,7 @@ export interface VideoPlayerProps {
    * and pauses once none of it is - a feed post's lone video, as on mobile.
    */
   autoPlayInView?: boolean;
+  feedCard?: { readonly current: HTMLElement | null };
   /** Pauses once none of it is in view (a carousel slide swiped away). */
   pauseWhenHidden?: boolean;
   /**
@@ -163,6 +166,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       videoClassName = "",
       videoStyle,
       autoPlayInView = false,
+      feedCard,
       pauseWhenHidden = false,
       continuePlayback = false,
       startMuted = false,
@@ -346,7 +350,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
               return;
             }
           }
-          if (zone === "watching" && autoPlayInView) {
+          if (zone === "watching" && autoPlayInView && !feedCard) {
             startPlayback(video, true);
           }
         },
@@ -354,7 +358,14 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
       );
       observer.observe(root);
       return () => observer.disconnect();
-    }, [managed, autoPlayInView, continuePlayback, entry]);
+    }, [managed, autoPlayInView, continuePlayback, entry, feedCard]);
+
+    useEffect(() => {
+      const card = feedCard?.current;
+      const video = videoRef.current;
+      if (!card || !video || !autoPlayInView || viewer || !window.IntersectionObserver) return;
+      return observeFeedAutoplay(card, video, () => !suspendedRef.current);
+    }, [autoPlayInView, feedCard, src, viewer]);
 
     // A LAYOUT cleanup: by the time a passive one runs, the browser has
     // already paused the detached <video>, and "playing" would read false.
@@ -377,6 +388,7 @@ const VideoPlayer = forwardRef<HTMLVideoElement, VideoPlayerProps>(
     const toggle = () => {
       const video = videoRef.current;
       if (!video || failed) return;
+      takeManualFeedPlayback(video);
       entry.lastActive = Date.now();
       if (video.paused || video.ended) startPlayback(video, false);
       else video.pause();

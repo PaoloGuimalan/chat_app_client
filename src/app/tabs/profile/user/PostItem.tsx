@@ -61,6 +61,7 @@ function PostItem({
   embedded = false,
   sceneViewer,
   showSceneActions = true,
+  inFeed = false,
 }: {
   isSharePreview: boolean;
   mp: IPost;
@@ -69,6 +70,7 @@ function PostItem({
   embedded?: boolean;
   sceneViewer?: { back: () => void; focusComments?: boolean };
   showSceneActions?: boolean;
+  inFeed?: boolean;
 }) {
   const authentication: AuthenticationInterface = useSelector(
     (state: any) => state.authentication,
@@ -498,6 +500,7 @@ function PostItem({
           header={postHeader}
           viewer={Boolean(sceneViewer)}
           autoPlay={!sceneViewer && !isSharePreview && !readOnly && !postState.is_archived}
+          feedCard={inFeed ? ref : undefined}
           showActions={showSceneActions}
           canInteract={canInteract}
           commentPanel={sceneViewer ? { id: sceneCommentsId, open: sceneCommentsOpen, trigger: sceneCommentButton } : undefined}
@@ -1098,7 +1101,8 @@ function PostItem({
                             key={mpu.reference_id}
                             kind="video"
                             src={mpu.reference}
-                            autoPlay={!isSharePreview}
+                            autoPlay={!isSharePreview && (!inFeed || (!readOnly && !postState.is_archived))}
+                            feedCard={inFeed ? ref : undefined}
                           />
                         );
                       }

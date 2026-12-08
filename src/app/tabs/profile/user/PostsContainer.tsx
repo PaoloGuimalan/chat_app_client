@@ -388,6 +388,7 @@ function PostsContainer({
                 <PostItem
                   key={mp.post_id}
                   isSharePreview={false}
+                  inFeed
                   mp={
                     community
                       ? { ...mp, community: { ...mp.community, ...community } }

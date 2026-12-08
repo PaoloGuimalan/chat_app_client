@@ -103,17 +103,63 @@ export function claimPlayback(self: PlaybackEntry): PlaybackClaim | null {
  * sound; a browser that refuses sound before the page has had a click
  * (NotAllowedError) gets a muted start instead, which every browser allows.
  */
-export function startPlayback(video: HTMLVideoElement, mutedFallback: boolean) {
+export function startPlayback(
+  video: HTMLVideoElement,
+  mutedFallback: boolean,
+  stillEligible = () => true,
+) {
   const attempt = video.play();
   if (!attempt) return;
   attempt.catch((error: DOMException) => {
     // AbortError is a pause() landing before play() resolved - not a failure.
-    if (error?.name !== "NotAllowedError" || !mutedFallback || video.muted) {
+    if (error?.name !== "NotAllowedError" || !mutedFallback || video.muted || !stillEligible()) {
       return;
     }
     video.muted = true;
     video.play().catch(() => {});
   });
+}
+
+type FeedVideo = { video: HTMLVideoElement; canStart: () => boolean; started: boolean };
+const fullyVisibleFeedVideos = new Set<FeedVideo>();
+let autoplayingFeedVideo: FeedVideo | undefined;
+
+/** The full-card observer controls autoplay only. Manual play never claims it. */
+export function observeFeedAutoplay(
+  target: HTMLElement,
+  video: HTMLVideoElement,
+  canStart: () => boolean,
+) {
+  const candidate: FeedVideo = { video, canStart, started: false };
+  let observing = true;
+  const update = (visible: boolean) => {
+    if (visible) fullyVisibleFeedVideos.add(candidate);
+    else fullyVisibleFeedVideos.delete(candidate);
+    const next = fullyVisibleFeedVideos.values().next().value;
+    if (next === autoplayingFeedVideo) return;
+    if (autoplayingFeedVideo?.started) {
+      autoplayingFeedVideo.started = false;
+      autoplayingFeedVideo.video.pause();
+    }
+    autoplayingFeedVideo = next;
+    if (next?.canStart() && next.video.paused && !next.video.ended) {
+      next.started = true;
+      startPlayback(next.video, true, () => autoplayingFeedVideo === next && next.started);
+    }
+  };
+  const observer = new window.IntersectionObserver(([entry]) => {
+    if (observing) update(entry?.isIntersecting === true && entry.intersectionRatio === 1);
+  }, { threshold: 1 });
+  observer.observe(target);
+  return () => {
+    observing = false;
+    observer.disconnect();
+    update(false);
+  };
+}
+
+export function takeManualFeedPlayback(video: HTMLVideoElement) {
+  if (autoplayingFeedVideo?.video === video) autoplayingFeedVideo.started = false;
 }
 
 /** Puts a video where a claimed or handed-back state says it was. */

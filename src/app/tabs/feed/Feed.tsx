@@ -350,7 +350,7 @@ function FeedContent({ authentication, sidebar }: {
                   key={mp.post_id}
                   className={`cl-bleed tw-flex tw-justify-center${mp.content_type === "scene" ? " cl-scene-feed-surface" : ""}`}
                 >
-                  <PostItem isSharePreview={false} mp={mp} />
+                  <PostItem isSharePreview={false} mp={mp} inFeed />
                 </Card>
               ))}
 

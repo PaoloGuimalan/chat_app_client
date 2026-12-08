@@ -263,6 +263,52 @@ test('a visible feed Scene prefers sound, preserves a manual pause, and stops ou
   }
 });
 
+test('feed autoplay requires a complete card and manual playback stays independent', () => {
+  const { observeFeedAutoplay, takeManualFeedPlayback } = require('../src/app/reusables/videoPlayback.ts');
+  const previous = window.IntersectionObserver;
+  const observers = [];
+  window.IntersectionObserver = class {
+    constructor(callback, options) { this.show = callback; this.threshold = options.threshold; }
+    observe(target) { this.target = target; observers.push(this); }
+    disconnect() {}
+  };
+  const player = () => ({
+    paused: true,
+    ended: false,
+    play() { this.paused = false; return Promise.resolve(); },
+    pause() { this.paused = true; },
+  });
+  const first = player(), second = player();
+  const firstCard = document.createElement('article'), secondCard = document.createElement('article');
+  const cleanFirst = observeFeedAutoplay(firstCard, first, () => true);
+  const cleanSecond = observeFeedAutoplay(secondCard, second, () => true);
+  const show = (index, ratio) => observers[index].show([{ isIntersecting: ratio > 0, intersectionRatio: ratio }]);
+  try {
+    assert.equal(observers[0].target, firstCard);
+    assert.equal(observers[0].threshold, 1);
+    show(0, 0.99);
+    assert.equal(first.paused, true);
+    show(0, 1);
+    show(1, 1);
+    assert.equal(first.paused, false);
+    assert.equal(second.paused, true);
+    show(0, 0.8);
+    assert.equal(first.paused, true);
+    assert.equal(second.paused, false);
+    takeManualFeedPlayback(first);
+    first.play();
+    show(0, 1);
+    show(1, 0.8);
+    show(0, 0.6);
+    assert.equal(first.paused, false);
+    assert.equal(second.paused, true);
+  } finally {
+    cleanFirst();
+    cleanSecond();
+    window.IntersectionObserver = previous;
+  }
+});
+
 test('the Scene seek band captures the pointer and clamps drags beyond both ends', () => {
   const { render: mount, cleanup, fireEvent } = require('@testing-library/react');
   const view = mount(React.createElement(SceneCard, { post: scenePost(), canInteract: false, viewer: true }));

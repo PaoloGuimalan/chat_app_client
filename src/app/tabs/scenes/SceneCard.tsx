@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { IoVolumeHighOutline, IoVolumeMuteOutline } from "react-icons/io5";
 import { PiBookmarkSimple, PiBookmarkSimpleFill, PiChatCircle, PiPauseFill, PiPlayFill } from "react-icons/pi";
 import CommunityInteractionMenu from "@/app/reusables/CommunityInteractionMenu";
-import { startPlayback } from "@/app/reusables/videoPlayback";
+import { observeFeedAutoplay, startPlayback, takeManualFeedPlayback } from "@/app/reusables/videoPlayback";
 import SharePostButton from "@/app/tabs/profile/user/SharePostButton";
 import type { IPost } from "@/reusables/vars/interfaces";
 import SceneReactionButton from "./SceneReactionButton";
@@ -19,6 +19,7 @@ export default function SceneCard({
   header,
   caption,
   autoPlay,
+  feedCard,
   viewer = false,
   canInteract,
   showActions = true,
@@ -32,6 +33,7 @@ export default function SceneCard({
   header: ReactNode;
   caption: ReactNode;
   autoPlay: boolean;
+  feedCard?: { readonly current: HTMLElement | null };
   viewer?: boolean;
   canInteract: boolean;
   showActions?: boolean;
@@ -74,20 +76,28 @@ export default function SceneCard({
       if (zone === previousZone) return;
       previousZone = zone;
       if (zone === "hidden" && !media.paused) media.pause();
-      if (zone === "watching" && autoPlay) startPlayback(media, true);
+      if (zone === "watching" && autoPlay && !feedCard) startPlayback(media, true);
     }, { threshold: [0, 0.5] });
     observer.observe(root.current);
     return () => {
       observer.disconnect();
       if (!media.paused) media.pause();
     };
-  }, [autoPlay, source, viewer]);
+  }, [autoPlay, feedCard, source, viewer]);
+
+  useEffect(() => {
+    const card = feedCard?.current;
+    const media = video.current;
+    if (!card || !media || !autoPlay || viewer || !window.IntersectionObserver) return;
+    return observeFeedAutoplay(card, media, () => true);
+  }, [autoPlay, feedCard, source, viewer]);
 
   useEffect(() => () => clearSeekListeners.current?.(), [source]);
 
   const togglePlayback = () => {
     const media = video.current;
     if (!media) return;
+    takeManualFeedPlayback(media);
     if (media.paused || media.ended) startPlayback(media, false);
     else media.pause();
   };

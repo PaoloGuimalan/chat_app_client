@@ -1020,6 +1020,7 @@ function RealmProfile({
                           <PostItem
                             key={mp.post_id}
                             isSharePreview={false}
+                            inFeed
                             mp={mp}
                           />
                         </Card>

@@ -29,6 +29,7 @@ function FittedPostMedia({
   src,
   onClick,
   autoPlay = false,
+  feedCard,
 }: {
   kind: "image" | "video";
   src: string;
@@ -40,6 +41,7 @@ function FittedPostMedia({
    * the mobile app also leaves still.
    */
   autoPlay?: boolean;
+  feedCard?: { readonly current: HTMLElement | null };
 }) {
   const [ratio, setRatio] = useState(DEFAULT_RATIO);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -67,6 +69,7 @@ function FittedPostMedia({
         <VideoPlayer
           src={src}
           autoPlayInView={autoPlay}
+          feedCard={feedCard}
           onLoadedMetadata={(e) =>
             learn(e.currentTarget.videoWidth, e.currentTarget.videoHeight)
           }
