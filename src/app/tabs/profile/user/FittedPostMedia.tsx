@@ -35,11 +35,7 @@ function FittedPostMedia({
   src: string;
   /** Images open the post's carousel. */
   onClick?: () => void;
-  /**
-   * A video plays by itself as it scrolls into view, as on mobile. Off for a
-   * post being previewed (a reshare's original, the share composer), which
-   * the mobile app also leaves still.
-   */
+  /** A post's lone video plays as the feed card containing it scrolls into view. */
   autoPlay?: boolean;
   feedCard?: { readonly current: HTMLElement | null };
 }) {

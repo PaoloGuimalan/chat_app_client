@@ -7,10 +7,11 @@ import { motion } from "framer-motion";
 import PostItem from "./PostItem";
 import { BsFileEarmarkExcel } from "react-icons/bs";
 
-function LoadedPostItem({ postID, readOnly = false, sceneOnly = false }: {
+function LoadedPostItem({ postID, readOnly = false, sceneOnly = false, sharedFeedCard }: {
   postID: string;
   readOnly?: boolean;
   sceneOnly?: boolean;
+  sharedFeedCard?: { readonly current: HTMLElement | null };
 }) {
   const [postData, setpostData] = useState<IPost | null>(null);
   const [isPostDataError, setisPostDataError] = useState(false);
@@ -49,6 +50,7 @@ function LoadedPostItem({ postID, readOnly = false, sceneOnly = false }: {
     <PostItem
       isSharePreview={true}
       showSceneActions={!sceneOnly}
+      sharedFeedCard={sharedFeedCard}
       mp={{ ...postData, read_only: readOnly || postData.read_only }}
     />
   ) : (

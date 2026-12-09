@@ -109,7 +109,7 @@ Module._load = function (request, parent, isMain) {
     return { Carousel: plain };
   if (request === '@/app/reusables/Modal')
     return { __esModule: true, default: props => props.component || props.content || props.children || null };
-  if (/(?:NewPostModal|SendPostModal|CreateMomentModal|EditPost|ChangePostAudience|EditTagsModal|ReportModal|MessageContent|HashtagField|PostEmojis|LinkPreviewCard|FeedReasonBanner|CachedImage|VideoPlayer|FittedPostMedia|OverlayLoader|OverlayMessage|PostCommentLoader|SharePostButton)$/.test(request) || (request === "./LoadedPostItem" && parent?.filename.endsWith("PostItem.tsx")))
+  if (/(?:NewPostModal|SendPostModal|CreateMomentModal|EditPost|ChangePostAudience|EditTagsModal|ReportModal|MessageContent|HashtagField|PostEmojis|LinkPreviewCard|FeedReasonBanner|CachedImage|OverlayLoader|OverlayMessage|PostCommentLoader|SharePostButton)$/.test(request))
     return { __esModule: true, default: () => null, NewPostModal: () => null };
   if (request.startsWith('@/'))
     request = path.join(root, request.slice(2));
@@ -191,6 +191,99 @@ test('embedded Scenes use the video card and detail comments open only for the C
   assert.ok(enteredViaComment.querySelector('.cl-scene-card__back'));
   assert.equal(comments.querySelector('button[aria-label="Back to previous view"]'), null);
   assert.ok(comments.querySelector('textarea[placeholder="Write a comment..."]'));
+});
+
+test('only the Scene viewer expands a caption and resets its scroll position when collapsed', () => {
+  const { render: mount, cleanup, fireEvent } = require('@testing-library/react');
+  const proto = window.Element.prototype;
+  const scrollHeight = Object.getOwnPropertyDescriptor(proto, 'scrollHeight');
+  const clientHeight = Object.getOwnPropertyDescriptor(proto, 'clientHeight');
+  Object.defineProperties(proto, {
+    scrollHeight: { configurable: true, get: () => 90 },
+    clientHeight: { configurable: true, get: () => 60 },
+  });
+  const scene = scenePost({ caption: 'A long caption with lots of details. '.repeat(12) });
+  try {
+    resetHooks.forEach(reset => reset());
+    const inline = mount(React.createElement(PostItem, { mp: scene, isSharePreview: true }));
+    assert.equal(inline.queryByRole('button', { name: /more/i }), null);
+    assert.equal(inline.container.querySelector('.cl-scene-caption-copy').getAttribute('data-expanded'), 'false');
+    inline.unmount();
+
+    resetHooks.forEach(reset => reset());
+    const viewer = mount(React.createElement(PostItem, { mp: scene, isSharePreview: false, sceneViewer: { back() {} } }));
+    const caption = viewer.container.querySelector('.cl-scene-caption-copy');
+    const toggle = viewer.getByRole('button', { name: 'See more' });
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    fireEvent.click(toggle);
+    assert.equal(toggle.textContent, 'See less');
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(caption.tabIndex, 0);
+    caption.scrollTop = 60;
+    fireEvent.click(toggle);
+    assert.equal(caption.getAttribute('data-expanded'), 'false');
+    assert.equal(caption.getAttribute('tabindex'), null);
+    assert.equal(caption.scrollTop, 0);
+  } finally {
+    cleanup();
+    Object.defineProperties(proto, { scrollHeight, clientHeight });
+  }
+});
+
+test('a shared Scene or lone regular video watches the entire feed card and prefers sound', async () => {
+  const { render: mount, cleanup, act, fireEvent, waitFor } = require('@testing-library/react');
+  const oldObserver = window.IntersectionObserver;
+  const oldResizeObserver = global.ResizeObserver;
+  const media = window.HTMLMediaElement.prototype;
+  const { play, pause } = media;
+  const observers = [];
+  const attempts = [];
+  global.IntersectionObserver = window.IntersectionObserver = class {
+    constructor(callback, options) { this.show = callback; this.threshold = options.threshold; }
+    observe(target) { this.target = target; observers.push(this); }
+    disconnect() {}
+  };
+  global.ResizeObserver = class { observe() {} disconnect() {} };
+  media.play = async function () {
+    attempts.push(this.muted);
+    fireEvent.play(this);
+  };
+  media.pause = function () { fireEvent.pause(this); };
+  const movie = { reference_id: 'video', reference: '/video.mp4', reference_media_type: 'video/mp4' };
+  const photo = { reference_id: 'photo', reference: '/photo.jpg', reference_media_type: 'image/jpeg' };
+  const share = post({ post_id: 'reshare', is_shared: true, references: [{ reference: 'original' }] });
+  try {
+    for (const [source, eligible] of [[scenePost(), true], [post({ references: [movie] }), true], [post({ references: [movie, photo] }), false]]) {
+      observers.length = attempts.length = 0;
+      postPreviews.set('original', source);
+      resetHooks.forEach(reset => reset());
+      const view = mount(React.createElement(PostItem, { mp: share, isSharePreview: false, inFeed: true }));
+      await act(async () => {});
+      assert.ok(view.container.querySelector('video'));
+      const wholeCard = observers.find(observer => observer.threshold === 1);
+      if (eligible) {
+        assert.ok(wholeCard, 'the original media registers for whole-card autoplay');
+        assert.equal(wholeCard.target, view.container.firstElementChild);
+        assert.equal(view.container.querySelectorAll('.cl-post-item-card').length, source.content_type === 'scene' ? 1 : 2);
+        await act(async () => wholeCard.show([{ isIntersecting: true, intersectionRatio: 0.99 }]));
+        assert.deepEqual(attempts, []);
+        await act(async () => wholeCard.show([{ isIntersecting: true, intersectionRatio: 1 }]));
+        await waitFor(() => assert.deepEqual(attempts, [false]));
+      } else {
+        assert.equal(wholeCard, undefined);
+        assert.deepEqual(attempts, []);
+      }
+      view.unmount();
+    }
+  } finally {
+    cleanup();
+    postPreviews.delete('original');
+    window.IntersectionObserver = oldObserver;
+    delete global.IntersectionObserver;
+    global.ResizeObserver = oldResizeObserver;
+    media.play = play;
+    media.pause = pause;
+  }
 });
 
 test('opening a feed Scene carries its current time into viewer playback', () => {

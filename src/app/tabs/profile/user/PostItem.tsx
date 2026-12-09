@@ -39,6 +39,7 @@ import PostEmojis from "@/app/reusables/PostEmojis";
 import { GetPostPreviewRequest, GetReactionTotalRequest, SavePostRequest, UnsavePostRequest } from "@/reusables/hooks/requests";
 import { notifyRequestError } from "@/reusables/hooks/errormessages";
 import SceneCard from "@/app/tabs/scenes/SceneCard";
+import SceneCaption from "@/app/tabs/scenes/SceneCaption";
 import PostComment from "@/app/widgets/items/PostComment";
 import FeedReasonBanner from "@/app/reusables/FeedReasonBanner";
 import CachedImage from "@/app/reusables/cachers/CachedImage";
@@ -62,6 +63,7 @@ function PostItem({
   sceneViewer,
   showSceneActions = true,
   inFeed = false,
+  sharedFeedCard,
 }: {
   isSharePreview: boolean;
   mp: IPost;
@@ -71,6 +73,8 @@ function PostItem({
   sceneViewer?: { back: () => void; focusComments?: boolean };
   showSceneActions?: boolean;
   inFeed?: boolean;
+  /** When embedded in a reshare, autoplay observes the enclosing feed card. */
+  sharedFeedCard?: { readonly current: HTMLElement | null };
 }) {
   const authentication: AuthenticationInterface = useSelector(
     (state: any) => state.authentication,
@@ -94,7 +98,6 @@ function PostItem({
   const [postState, setpostState] = useState<IPost>(mp);
   const readOnly = postState.read_only === true;
   const isScene = postState.content_type === "scene";
-  const [sceneCaptionExpanded, setSceneCaptionExpanded] = useState(false);
   const [sceneSavePending, setSceneSavePending] = useState(false);
   const [sceneComments, setSceneComments] = useState<"unopened" | "entering" | "open" | "closed">(
     sceneViewer?.focusComments ? "entering" : "unopened",
@@ -226,6 +229,8 @@ function PostItem({
   };
 
   const ref = useRef<HTMLDivElement>(null);
+  const feedCard = sharedFeedCard ?? (inFeed ? ref : undefined);
+  const canAutoPlay = !readOnly && !postState.is_archived && (!isSharePreview || Boolean(sharedFeedCard));
   const sessionStartTimeRef = useRef<number | null>(null);
   const isInView = useInView(ref, {
     amount: 0.6,
@@ -479,11 +484,10 @@ function PostItem({
         });
       }
     };
-    const collapsible = postState.caption.length > 100 || postState.caption.split("\n").length > 3;
     return (
       <div
         ref={ref}
-        className={`cl-post-item-shell tw-w-full tw-relative${sceneViewer ? " cl-scene-layout" : ""}`}
+        className={`cl-post-item-shell tw-w-full tw-relative${sceneViewer ? " cl-scene-layout" : ""}${isSharePreview ? " cl-scene-share-source" : ""}`}
         data-comments-open={sceneViewer ? sceneCommentsOpen : undefined}
         data-comments-entering={sceneComments === "entering" || undefined}
         onAnimationEnd={sceneComments === "entering" ? (event) => {
@@ -502,27 +506,14 @@ function PostItem({
           options={postOptions}
           onBack={sceneViewer?.back}
           viewer={Boolean(sceneViewer)}
-          autoPlay={!sceneViewer && !isSharePreview && !readOnly && !postState.is_archived}
-          feedCard={inFeed ? ref : undefined}
+          autoPlay={!sceneViewer && canAutoPlay}
+          feedCard={feedCard}
           showActions={showSceneActions}
           canInteract={canInteract}
           commentPanel={sceneViewer ? { id: sceneCommentsId, open: sceneCommentsOpen, trigger: sceneCommentButton } : undefined}
           onComment={toggleComments}
           caption={postState.caption && (
-            <>
-              <span
-                className="cl-scene-caption-copy cl-text-body"
-                data-expanded={collapsible ? sceneCaptionExpanded : undefined}
-                {...hashtagHandlers}
-                dangerouslySetInnerHTML={{ __html: captionHtml }}
-              />
-              {collapsible && (
-                <button className="cl-scene-caption-toggle cl-text-caption" type="button" aria-expanded={sceneCaptionExpanded}
-                  onClick={() => setSceneCaptionExpanded((value) => !value)}>
-                  {sceneCaptionExpanded ? "Less" : "More"}
-                </button>
-              )}
-            </>
+            <SceneCaption text={postState.caption} html={captionHtml} viewer={Boolean(sceneViewer)} />
           )}
           share={{
             toFeed: () => settoggleNewPostModal({ toggle: true, withImage: false }),
@@ -1101,8 +1092,8 @@ function PostItem({
                             key={mpu.reference_id}
                             kind="video"
                             src={mpu.reference}
-                            autoPlay={!isSharePreview && (!inFeed || (!readOnly && !postState.is_archived))}
-                            feedCard={inFeed ? ref : undefined}
+                            autoPlay={feedCard ? canAutoPlay : !isSharePreview}
+                            feedCard={feedCard}
                           />
                         );
                       }
@@ -1155,7 +1146,14 @@ function PostItem({
             )}
             {postState.is_shared &&
               postState.references.map((mpu: any, i: number) => {
-                return <LoadedPostItem key={i} postID={mpu.reference} readOnly={readOnly} />;
+                return (
+                  <LoadedPostItem
+                    key={i}
+                    postID={mpu.reference}
+                    readOnly={readOnly}
+                    sharedFeedCard={canAutoPlay && postState.references.length === 1 ? feedCard : undefined}
+                  />
+                );
               })}
           </div>
           {!readOnly && !isSharePreview && !postState.is_archived && (
