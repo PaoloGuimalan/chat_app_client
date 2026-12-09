@@ -257,27 +257,25 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   pointer-events: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+  padding-inline-end: 6px;
 }
-@supports selector(::-webkit-scrollbar) {
+.cl-scene-caption-copy[data-expanded="true"]::-webkit-scrollbar {
+  width: 4px;
+}
+.cl-scene-caption-copy[data-expanded="true"]::-webkit-scrollbar-track {
+  background: transparent;
+}
+.cl-scene-caption-copy[data-expanded="true"]::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.cl-scene-caption-copy[data-expanded="true"]::-webkit-scrollbar-button {
+  display: none;
+}
+@supports (-moz-appearance: none) {
   .cl-scene-caption-copy[data-expanded="true"] {
-    scrollbar-width: auto;
-    scrollbar-color: auto;
-    padding-inline-end: 6px;
-  }
-  .cl-scene-caption-copy[data-expanded="true"]::-webkit-scrollbar {
-    width: 4px;
-  }
-  .cl-scene-caption-copy[data-expanded="true"]::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  .cl-scene-caption-copy[data-expanded="true"]::-webkit-scrollbar-thumb {
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.35);
-  }
-  .cl-scene-caption-copy[data-expanded="true"]::-webkit-scrollbar-button {
-    display: none;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
   }
 }
 .cl-scene-caption-toggle { align-self: start; min-width: 44px; min-height: 28px; pointer-events: auto; text-align: left; }
