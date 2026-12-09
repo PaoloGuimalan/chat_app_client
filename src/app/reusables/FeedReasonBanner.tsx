@@ -44,7 +44,7 @@ const profilePathOf = (entity: IFlexibleEntity): string | null => {
   return handle ? `/${handle}` : null;
 };
 
-function FeedReasonBanner({ reason }: { reason: IFeedReason }) {
+function FeedReasonBanner({ reason, className }: { reason: IFeedReason; className?: string }) {
   const navigate = useNavigate();
 
   const phrase = PHRASES[reason?.type];
@@ -55,7 +55,7 @@ function FeedReasonBanner({ reason }: { reason: IFeedReason }) {
   const details = reason.entity.details;
 
   return (
-    <div className="cl-feed-reason">
+    <div className={className ? `cl-feed-reason ${className}` : "cl-feed-reason"}>
       {/* No leading glyph. The avatar already says this line is about a
           PERSON, and a second icon beside it only competed with the author
           avatar directly below - two icons stacked six pixels apart read as

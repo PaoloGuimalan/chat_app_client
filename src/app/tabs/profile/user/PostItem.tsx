@@ -497,7 +497,7 @@ function PostItem({
         {statusOverlays}
         {shareModals}
         {!sceneViewer && !isSharePreview && mp.feed_reason && (
-          <div className="cl-scene-feed-reason"><FeedReasonBanner reason={mp.feed_reason} /></div>
+          <FeedReasonBanner reason={mp.feed_reason} className="cl-scene-feed-reason" />
         )}
         <SceneCard
           key={postState.references[0]?.reference}

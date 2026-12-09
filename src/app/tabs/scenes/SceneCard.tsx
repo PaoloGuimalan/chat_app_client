@@ -213,6 +213,11 @@ export default function SceneCard({
             onTimeUpdate={(event) => setCurrent(event.currentTarget.currentTime)}
           />
         )}
+        {source && !videoError && (
+          <div ref={seekTrack} className="cl-scene-seek__track" aria-hidden="true">
+            <span style={{ width: `${progress}%` }} />
+          </div>
+        )}
       </div>
       {!viewer && !readOnly && (
         <Link className="cl-scene-card__open" to={watchPath} state={watchState} onClick={openScene} aria-label="Open Scene" />
@@ -290,9 +295,6 @@ export default function SceneCard({
       {source && !videoError && (
         <div className="cl-scene-seek" data-seeking={seeking}>
           <span className="cl-scene-seek__times" aria-hidden="true">{sceneTime(current)} / {sceneTime(duration)}</span>
-          <div ref={seekTrack} className="cl-scene-seek__track" aria-hidden="true">
-            <span style={{ width: `${progress}%` }} />
-          </div>
           <input
             type="range"
             min={0}

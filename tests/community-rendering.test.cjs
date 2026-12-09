@@ -109,7 +109,7 @@ Module._load = function (request, parent, isMain) {
     return { Carousel: plain };
   if (request === '@/app/reusables/Modal')
     return { __esModule: true, default: props => props.component || props.content || props.children || null };
-  if (/(?:NewPostModal|SendPostModal|CreateMomentModal|EditPost|ChangePostAudience|EditTagsModal|ReportModal|MessageContent|HashtagField|PostEmojis|LinkPreviewCard|FeedReasonBanner|CachedImage|OverlayLoader|OverlayMessage|PostCommentLoader|SharePostButton)$/.test(request))
+  if (/(?:NewPostModal|SendPostModal|CreateMomentModal|EditPost|ChangePostAudience|EditTagsModal|ReportModal|MessageContent|HashtagField|PostEmojis|LinkPreviewCard|CachedImage|OverlayLoader|OverlayMessage|PostCommentLoader|SharePostButton)$/.test(request))
     return { __esModule: true, default: () => null, NewPostModal: () => null };
   if (request.startsWith('@/'))
     request = path.join(root, request.slice(2));
@@ -157,6 +157,22 @@ test('embedded readonly review content shares the review surface while ordinary 
     assert.equal(card.textContent.includes('A contribution'), true);
     assert.equal(document.querySelector('[aria-label="React"]'), null);
   }
+});
+
+test('the Scene feed reason sits directly above the video inside its card', () => {
+  const scene = scenePost({ feed_reason: { type: 'comment', entity: person } });
+  const feed = new JSDOM(render(PostItem, { mp: scene, isSharePreview: false, inFeed: true })).window.document;
+  const reason = feed.querySelector('.cl-post-item-shell > .cl-feed-reason.cl-scene-feed-reason');
+  assert.match(reason?.textContent ?? '', /Alice Member commented on this post/);
+  assert.ok(reason.nextElementSibling.matches('.cl-scene-card'));
+
+  for (const props of [{ isSharePreview: true }, { isSharePreview: false, sceneViewer: { back() {} } }]) {
+    const document = new JSDOM(render(PostItem, { mp: scene, ...props })).window.document;
+    assert.equal(document.querySelector('.cl-feed-reason'), null);
+  }
+  const unknown = scenePost({ feed_reason: { type: 'unknown', entity: person } });
+  const document = new JSDOM(render(PostItem, { mp: unknown, isSharePreview: false, inFeed: true })).window.document;
+  assert.equal(document.querySelector('.cl-scene-feed-reason'), null);
 });
 
 test('embedded Scenes use the video card and detail comments open only for the Comment shortcut', () => {
@@ -460,6 +476,7 @@ test('the Scene seek band captures the pointer and clamps drags beyond both ends
     const video = view.container.querySelector('video');
     const seek = view.getByRole('slider', { name: 'Seek Scene' });
     const track = view.container.querySelector('.cl-scene-seek__track');
+    assert.ok(track.closest('.cl-scene-card__media'));
     track.getBoundingClientRect = () => ({ left: 20, width: 200 });
     let captured;
     seek.setPointerCapture = (pointerId) => { captured = pointerId; };
