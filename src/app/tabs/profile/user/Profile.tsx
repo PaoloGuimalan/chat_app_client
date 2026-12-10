@@ -132,7 +132,8 @@ function Profile({
     !isSharePage &&
     profileInfo.canView &&
     profileInfo.userID === params.userID &&
-    profileInfo.id === authentication.user.id
+    authentication.user.userID &&
+    profileInfo.id === authentication.user.userID
       ? profileInfo.userID
       : null;
   const [diaryPreview, setDiaryPreview] = useState<IDiaryPreview | null>(null);
@@ -888,24 +889,27 @@ function Profile({
                 {[
                   {
                     count: connectionStats.connectionCount,
+                    prefix: "Connected with",
                     label: "contact",
                     Icon: LuContact2,
                   },
                   {
                     count: connectionStats.followerCount,
-                    label: "follower",
+                    prefix: "Followed by",
+                    label: "profile",
                     Icon: LuUserPlus,
                   },
                   {
                     count: connectionStats.mutualConnectionCount,
-                    label: "mutual contact",
+                    prefix: "You share",
+                    label: "contact",
                     Icon: LuUsers,
                   },
-                ].map(({ count, label, Icon }) =>
+                ].map(({ count, prefix, label, Icon }) =>
                   count == null ? null : (
                     <li
-                      key={label}
-                      className="tw-flex tw-flex-row tw-gap-[5px] tw-items-center"
+                      key={prefix}
+                      className="tw-flex tw-max-w-full tw-flex-row tw-gap-[5px] tw-items-center"
                     >
                       <Icon
                         aria-hidden="true"
@@ -913,11 +917,11 @@ function Profile({
                         color="var(--text-2)"
                         className="tw-shrink-0"
                       />
-                      <span className="cl-text-body">
+                      <span className="cl-text-body tw-min-w-0 tw-truncate">
+                        {prefix}{" "}
                         <strong className="tw-font-semibold">
-                          {count.toLocaleString()}
-                        </strong>{" "}
-                        {label}{count === 1 ? "" : "s"}
+                          {count.toLocaleString()} {label}{count === 1 ? "" : "s"}
+                        </strong>
                       </span>
                     </li>
                   ),

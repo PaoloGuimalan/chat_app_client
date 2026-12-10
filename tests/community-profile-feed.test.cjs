@@ -9,7 +9,7 @@ const { JSDOM } = require('jsdom');
 const dom = new JSDOM('<html><body></body></html>', { url: 'https://fixture.test' });
 Object.assign(global, { window: dom.window, document: dom.window.document });
 Object.defineProperty(global, 'navigator', { value: dom.window.navigator, configurable: true });
-const auth = { auth: true, user: { id: 'person-account', entity_id: 'person', userID: 'person-account', username: 'person' }, active_entity_context: { id: 'acting-page' }, allowed_modules: [] };
+const auth = { auth: true, user: { entity_id: 'person', userID: 'person-account', username: 'person' }, active_entity_context: { id: 'acting-page' }, allowed_modules: [] };
 const empty = { count: 0, results: [], next: null, previous: null };
 const community = { realm_id: 'garden', entity_id: 'garden-entity', name: 'Garden Club', is_member: true, is_private: false };
 let requests = [], inView = false, composer, composerShortcuts, momentCalls = 0, thoughtCalls = 0;
@@ -226,14 +226,14 @@ test('profile Connections shows one line per count directly below Details', () =
   assert.match(card.previousElementSibling.textContent, /Joined/);
   assert.deepEqual(
     Array.from(card.querySelectorAll('li'), row => row.textContent.trim()),
-    ['128 contacts', '342 followers', '4 mutual contacts'],
+    ['Connected with 128 contacts', 'Followed by 342 profiles', 'You share 4 contacts'],
   );
 });
 
 test('profile Connections shows the owner’s totals above Diary without a mutual row', () => {
   profileHandle = auth.user.username;
   const screen = renderDiaryProfile({
-    id: auth.user.id, entityID: auth.user.entity_id,
+    id: auth.user.userID, entityID: auth.user.entity_id,
     connectionStats: { connectionCount: 1, followerCount: 0, mutualConnectionCount: null },
   });
   const card = screen.getByRole('region', { name: 'Contact and follower counts' });
@@ -241,7 +241,7 @@ test('profile Connections shows the owner’s totals above Diary without a mutua
   assert.match(card.nextElementSibling.textContent, /Diary/);
   assert.deepEqual(
     Array.from(card.querySelectorAll('li'), row => row.textContent.trim()),
-    ['1 contact', '0 followers'],
+    ['Connected with 1 contact', 'Followed by 0 profiles'],
   );
 });
 
@@ -267,13 +267,13 @@ test('profile Connections shows the updated total after a follow becomes active'
   }) } });
   const screen = render(React.createElement(ProfileContainer));
   await act(async () => profileRequests[0].resolve(profileResponse(342, false)));
-  assert.match(screen.getByRole('region', { name: 'Contact and follower counts' }).textContent, /342 followers/);
+  assert.match(screen.getByRole('region', { name: 'Contact and follower counts' }).textContent, /Followed by 342 profiles/);
 
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Follow' })));
   assert.ok(screen.getByRole('button', { name: 'Following' }));
   assert.equal(profileRequests.length, 2);
   await act(async () => profileRequests[1].resolve(profileResponse(343, true)));
-  assert.match(screen.getByRole('region', { name: 'Contact and follower counts' }).textContent, /343 followers/);
+  assert.match(screen.getByRole('region', { name: 'Contact and follower counts' }).textContent, /Followed by 343 profiles/);
 });
 
 test('profile Connections rechecks follower totals after sending a pending follow request', async () => {
@@ -300,32 +300,32 @@ test('profile Connections ignores a response from the previously viewed profile'
   await act(async () => newRequest.resolve({ data: { data: profileData({
     connectionStats: visitorConnectionStats,
   }) } }));
-  assert.match(screen.getByRole('region', { name: 'Contact and follower counts' }).textContent, /128 contacts/);
+  assert.match(screen.getByRole('region', { name: 'Contact and follower counts' }).textContent, /Connected with 128 contacts/);
 
   await act(async () => oldRequest.resolve({ data: { data: profileData({
     userID: oldRequest.userID,
     connectionStats: { connectionCount: 99, followerCount: 123, mutualConnectionCount: 9 },
   }) } }));
-  assert.match(screen.getByRole('region', { name: 'Contact and follower counts' }).textContent, /128 contacts/);
+  assert.match(screen.getByRole('region', { name: 'Contact and follower counts' }).textContent, /Connected with 128 contacts/);
 });
 
 test('own profile Connections updates totals after an incoming relationship event', async () => {
   profileHandle = auth.user.username;
   auth.active_entity_context.id = auth.user.entity_id;
   const profileResponse = connectionCount => ({ data: { data: profileData({
-    id: auth.user.id, entityID: auth.user.entity_id,
+    id: auth.user.userID, entityID: auth.user.entity_id,
     connectionStats: { connectionCount, followerCount: 342, mutualConnectionCount: null },
   }) } });
   const screen = render(React.createElement(ProfileContainer));
   await act(async () => profileRequests[0].resolve(profileResponse(128)));
-  assert.match(screen.getByRole('region', { name: 'Contact and follower counts' }).textContent, /128 contacts/);
+  assert.match(screen.getByRole('region', { name: 'Contact and follower counts' }).textContent, /Connected with 128 contacts/);
 
   document.dispatchEvent(new window.CustomEvent('profile-events-relay', { detail: {
     event: 'profile_relationship_updated', entityID: 'other-person', reason: 'contact_request_accepted',
   } }));
   await waitFor(() => assert.equal(profileRequests.length, 2));
   await act(async () => profileRequests[1].resolve(profileResponse(129)));
-  assert.match(screen.getByRole('region', { name: 'Contact and follower counts' }).textContent, /129 contacts/);
+  assert.match(screen.getByRole('region', { name: 'Contact and follower counts' }).textContent, /Connected with 129 contacts/);
 });
 
 test('a visitor gets no diary card or request on a visible profile', () => {
@@ -344,13 +344,21 @@ test('a signed-out share page shows the profile without a diary card or request'
   assert.deepEqual(diaryRequests, []);
 });
 
-test('the owner can open their diary from their own profile', async () => {
+test('a restored web session can open the diary from its own profile', async () => {
   profileHandle = auth.user.username;
-  const screen = renderDiaryProfile({ id: auth.user.id, entityID: auth.user.entity_id });
+  const screen = renderDiaryProfile({ id: auth.user.userID, entityID: auth.user.entity_id });
 
+  assert.deepEqual(diaryRequests, [[]]);
   assert.ok(await screen.findByText(/2 entries made/));
   assert.equal(screen.getByRole('link', { name: 'View' }).getAttribute('href'), '/person/diary');
-  assert.deepEqual(diaryRequests, [[]]);
+});
+
+test('a matching handle with a different account ID makes no diary request', () => {
+  profileHandle = auth.user.username;
+  const screen = renderDiaryProfile({ id: 'different-account' });
+
+  assert.ok(!screen.queryByText('Diary'));
+  assert.deepEqual(diaryRequests, []);
 });
 
 test('own and community profile composers open Scenes without a person tag', () => {

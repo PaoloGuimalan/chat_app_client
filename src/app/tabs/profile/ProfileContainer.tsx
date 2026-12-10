@@ -50,7 +50,7 @@ function ProfileContainer() {
       params.userID,
       isSharePath,
       authentication.auth,
-      authentication.user.id,
+      authentication.user.userID,
       authentication.active_entity_context?.id,
     ],
   );
