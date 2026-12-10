@@ -37,6 +37,7 @@ import { AiOutlineLoading3Quarters } from "react-icons/ai";
 import { FaTransgender } from "react-icons/fa";
 import { IoMale, IoFemale, IoTime } from "react-icons/io5";
 import { MdCake } from "react-icons/md";
+import { LuContact2, LuUserPlus, LuUsers } from "react-icons/lu";
 import { motion } from "framer-motion";
 import {
   formattedDateToWords,
@@ -126,12 +127,26 @@ function Profile({
     };
   }, []);
 
-  const [diaryPreview, setDiaryPreview] = useState<IDiaryPreview>({
-    isLoaded: false,
-    latest_entry: null,
-    top_tags: [],
-    total_entries: 0,
-  });
+  const diaryUsername =
+    authentication.auth &&
+    !isSharePage &&
+    profileInfo.canView &&
+    profileInfo.userID === params.userID &&
+    profileInfo.id === authentication.user.id
+      ? profileInfo.userID
+      : null;
+  const [diaryPreview, setDiaryPreview] = useState<IDiaryPreview | null>(null);
+  const connectionStats =
+    authentication.auth &&
+    !isSharePage &&
+    profileInfo.canView &&
+    profileInfo.userID === params.userID
+      ? profileInfo.connectionStats
+      : null;
+  const isOwnProfile =
+    authentication.auth &&
+    profileInfo.entityID ===
+      (authentication.active_entity_context?.id || authentication.user.entity_id);
 
   const divlazyloaderRef = useRef<HTMLDivElement | null>(null);
   const divcontentRef = useRef<HTMLDivElement | null>(null);
@@ -160,53 +175,57 @@ function Profile({
     }
   }, [divcontentRef, divlazyloaderRef, profileInfo]);
 
-  const GetDiaryTotalProcess = () => {
-    GetDiaryTotalRequest({
-      userID: params.userID,
-    })
+  useEffect(() => {
+    setDiaryPreview(null);
+    if (!diaryUsername) return;
+
+    let active = true;
+    GetDiaryTotalRequest()
       .then((response) => {
-        setDiaryPreview({ isLoaded: true, ...response });
+        if (active) setDiaryPreview(response);
       })
       .catch((err) => {
-        console.log(err);
+        if (active) console.log(err);
       });
-  };
 
-  useEffect(() => {
-    GetDiaryTotalProcess();
-  }, [params.userID]);
+    return () => {
+      active = false;
+    };
+  }, [diaryUsername, profileInfo.id]);
 
   // Live-refresh when the person whose profile we're on answers a request we
   // sent them. Without this the page keeps showing "Pending"/"Requested" -
   // and, if they are private, an empty feed - until a manual reload, which is
   // exactly the moment the user is most likely to be watching.
   //
-  // Only the profile fetch is triggered: PostsContainer re-runs on a
-  // profileInfo change, so the feed follows on its own once access opens up.
-  // The diary summary has its own fetch and is refreshed alongside.
+  // PostsContainer re-runs on a profileInfo change, so the feed follows on
+  // its own once access opens up.
   useEffect(() => {
     if (!profileInfo?.entityID) return;
 
     // ONE relationship change fans out into several relay events - accepting
     // a contact request emits notifications, contactslist and
-    // profile_relationship_updated - and each would otherwise re-run both
-    // fetches below (and, through profileInfo, the posts fetch too). Collapse
+    // profile_relationship_updated - and each would otherwise re-run the
+    // profile fetch (and, through profileInfo, the posts fetch too). Collapse
     // the burst into a single refresh on the trailing edge, so the last event
     // in the burst is the one that wins.
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const onRelay = (e: Event) => {
       const detail = (e as CustomEvent).detail || {};
-      // Refresh ONLY when the change is with the person whose profile is on
-      // screen. An unmatched (or absent) id means the event belongs to some
-      // other profile, and reloading here would be reloading the wrong page.
-      if (!detail.entityID || detail.entityID !== profileInfo.entityID) return;
+      // On the viewer's own profile, a targeted post-commit event names the
+      // counterpart but still changes the viewer's relationship totals.
+      const affectsOwnProfile =
+        isOwnProfile && detail.event === "profile_relationship_updated";
+      if (
+        !detail.entityID ||
+        (!affectsOwnProfile && detail.entityID !== profileInfo.entityID)
+      ) return;
 
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         timer = null;
         GetProfileInfoProcess();
-        GetDiaryTotalProcess();
       }, 300);
     };
 
@@ -215,7 +234,7 @@ function Profile({
       if (timer) clearTimeout(timer);
       document.removeEventListener("profile-events-relay", onRelay);
     };
-  }, [profileInfo?.entityID, params.userID]);
+  }, [profileInfo?.entityID, params.userID, isOwnProfile]);
 
   //   useEffect(() => {
   //     GetProfileInfoProcess()
@@ -244,17 +263,13 @@ function Profile({
         if (isFollowing || isFollowPending) {
           setisFollowing(false);
           setisFollowPending(false);
-          return;
-        }
-
-        // Following a PRIVATE profile does not take effect immediately - the
-        // server answers is_pending and the owner has to approve it, so the
-        // button goes to "Requested" rather than "Following".
-        if (response.is_pending) {
+        } else if (response.is_pending) {
+          // A private follow request does not become active until approved.
           setisFollowPending(true);
         } else {
           setisFollowing(true);
         }
+        GetProfileInfoProcess();
       })
       .catch((err) => {
         console.log(err);
@@ -864,7 +879,53 @@ function Profile({
               </div>
             </div>
           </div>
-          {profileInfo.canView && (
+          {connectionStats && (
+            <section
+              aria-label="Contact and follower counts"
+              className="cl-profile-surface tw-w-full tw-h-fit tw-flex"
+            >
+              <ul className="tw-m-0 tw-list-none tw-w-full tw-p-[18px] tw-flex tw-flex-col tw-items-start tw-gap-[12px]">
+                {[
+                  {
+                    count: connectionStats.connectionCount,
+                    label: "contact",
+                    Icon: LuContact2,
+                  },
+                  {
+                    count: connectionStats.followerCount,
+                    label: "follower",
+                    Icon: LuUserPlus,
+                  },
+                  {
+                    count: connectionStats.mutualConnectionCount,
+                    label: "mutual contact",
+                    Icon: LuUsers,
+                  },
+                ].map(({ count, label, Icon }) =>
+                  count == null ? null : (
+                    <li
+                      key={label}
+                      className="tw-flex tw-flex-row tw-gap-[5px] tw-items-center"
+                    >
+                      <Icon
+                        aria-hidden="true"
+                        size={20}
+                        color="var(--text-2)"
+                        className="tw-shrink-0"
+                      />
+                      <span className="cl-text-body">
+                        <strong className="tw-font-semibold">
+                          {count.toLocaleString()}
+                        </strong>{" "}
+                        {label}{count === 1 ? "" : "s"}
+                      </span>
+                    </li>
+                  ),
+                )}
+              </ul>
+            </section>
+          )}
+          {diaryUsername && (
             <div className="cl-profile-surface tw-h-fit tw-w-full tw-flex">
               <div className="tw-w-full tw-p-[18px] tw-flex tw-flex-col tw-items-start tw-gap-[12px]">
                 <div className="tw-w-full tw-flex">
@@ -874,14 +935,12 @@ function Profile({
                     />
                     <span className="cl-text-body tw-font-semibold">Diary</span>
                   </div>
-                  {params.userID === authentication.user.username && (
-                    <Link
-                      to={`/${params.userID}/diary`}
-                      className="cl-text-caption tw-text-[var(--brand)]"
-                    >
-                      View
-                    </Link>
-                  )}
+                  <Link
+                    to={`/${diaryUsername}/diary`}
+                    className="cl-text-caption tw-text-[var(--brand)]"
+                  >
+                    View
+                  </Link>
                 </div>
                 <div className="tw-flex tw-flex-row tw-gap-[5px] tw-items-center tw-mt-[2px]">
                   <BiCalendarEdit
@@ -891,7 +950,7 @@ function Profile({
                       marginTop: "-4px",
                     }}
                   />
-                  {diaryPreview.isLoaded ? (
+                  {diaryPreview ? (
                     diaryPreview.latest_entry ? (
                       <span className="cl-text-body">
                         Latest entry on{" "}
@@ -902,13 +961,9 @@ function Profile({
                           )}
                         </span>
                       </span>
-                    ) : params.userID === authentication.user.username ? (
-                      <span className="cl-text-body">
-                        Write your first entry
-                      </span>
                     ) : (
                       <span className="cl-text-body">
-                        {profileInfo.fullname.firstName} has no entries
+                        Write your first entry
                       </span>
                     )
                   ) : (
@@ -922,30 +977,28 @@ function Profile({
                     />
                   )}
                 </div>
-                {params.userID === authentication.user.username && (
-                  <div className="tw-flex tw-flex-row tw-gap-[5px] tw-items-center">
-                    <HiOutlinePencil
-                      style={{ fontSize: "20px", color: "var(--text-2)" }}
+                <div className="tw-flex tw-flex-row tw-gap-[5px] tw-items-center">
+                  <HiOutlinePencil
+                    style={{ fontSize: "20px", color: "var(--text-2)" }}
+                  />
+                  {diaryPreview ? (
+                    <span className="cl-text-body">
+                      {diaryPreview.total_entries}{" "}
+                      {diaryPreview.total_entries > 1 ? "entries" : "entry"}{" "}
+                      made{" "}
+                    </span>
+                  ) : (
+                    <Skeleton
+                      className="tw-max-w-full tw-h-[18px]"
+                      containerClassName="tw-w-[200px] -tw-mt-[5px]"
+                      height="15px"
+                      baseColor="var(--surface-3)"
+                      highlightColor="var(--surface-hover)"
+                      count={1}
                     />
-                    {diaryPreview.isLoaded ? (
-                      <span className="cl-text-body">
-                        {diaryPreview.total_entries}{" "}
-                        {diaryPreview.total_entries > 1 ? "entries" : "entry"}{" "}
-                        made{" "}
-                      </span>
-                    ) : (
-                      <Skeleton
-                        className="tw-max-w-full tw-h-[18px]"
-                        containerClassName="tw-w-[200px] -tw-mt-[5px]"
-                        height="15px"
-                        baseColor="var(--surface-3)"
-                        highlightColor="var(--surface-hover)"
-                        count={1}
-                      />
-                    )}
-                  </div>
-                )}
-                {diaryPreview.top_tags.length > 0 && (
+                  )}
+                </div>
+                {diaryPreview && diaryPreview.top_tags.length > 0 && (
                   <div className="tw-w-full tw-flex tw-flex-wrap tw-gap-[10px]">
                     <div className="tw-flex tw-flex-row tw-gap-[5px] tw-items-center tw-mt-[2px]">
                       <TfiThought
@@ -955,23 +1008,9 @@ function Profile({
                           marginTop: "-4px",
                         }}
                       />
-                      {diaryPreview.isLoaded ? (
-                        <span className="cl-text-body">
-                          {params.userID === authentication.user.username
-                            ? "You've"
-                            : `${profileInfo.fullname.firstName} has`}{" "}
-                          been writing a lot about:
-                        </span>
-                      ) : (
-                        <Skeleton
-                          className="tw-max-w-full tw-h-[18px]"
-                          containerClassName="tw-w-[220px] -tw-mt-[5px]"
-                          height="15px"
-                          baseColor="var(--surface-3)"
-                          highlightColor="var(--surface-hover)"
-                          count={1}
-                        />
-                      )}
+                      <span className="cl-text-body">
+                        You've been writing a lot about:
+                      </span>
                     </div>
                     <motion.div
                       initial={{

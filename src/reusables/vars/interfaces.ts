@@ -85,6 +85,11 @@ export interface ProfileUserInfoInterface {
     is_connection_handshaked: boolean | null;
     is_user_connection_initiator: boolean | null;
   };
+  connectionStats?: {
+    connectionCount: number;
+    followerCount: number;
+    mutualConnectionCount: number | null;
+  } | null;
   // Following is entity->entity, so a person can be followed like a page.
   is_follower?: boolean;
   // A follow of a PRIVATE profile lands pending until its owner approves it.
@@ -1071,7 +1076,6 @@ export interface ICoordinatesAnchor {
 }
 
 export interface IDiaryPreview {
-  isLoaded: boolean;
   latest_entry: string | null;
   top_tags: { id: number; name: string }[];
   total_entries: number;

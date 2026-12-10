@@ -3279,10 +3279,9 @@ const LottieJSONRequest = async (url: string) => {
     });
 };
 
-const GetDiaryTotalRequest = async (params: any) => {
-  const userID = params.userID;
+const GetDiaryTotalRequest = async () => {
   return await Axios.get(
-    `${envs.USER_SERVICE_API}/api/diary/total/${userID}/`,
+    `${envs.USER_SERVICE_API}/api/diary/total/`,
     {
       headers: {
         "x-access-token": localStorage.getItem("authtoken"),

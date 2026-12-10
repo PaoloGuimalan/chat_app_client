@@ -12,7 +12,7 @@ import {
 import Profile from "./user/Profile";
 import Diary from "./diary/Diary";
 import { GetProfileInfo } from "@/reusables/hooks/requests";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AuthenticationInterface,
   IRealmProfileInfo,
@@ -33,7 +33,6 @@ function ProfileContainer() {
   const authentication: AuthenticationInterface = useSelector(
     (state: any) => state.authentication,
   );
-  const [isloaded, setisloaded] = useState<boolean>(false);
   const [isError, setisError] = useState<boolean>(false);
   const [profileInfo, setprofileInfo] =
     useState<ProfileUserInfoInterface | null>(null);
@@ -44,6 +43,26 @@ function ProfileContainer() {
 
   const location = useLocation();
   const isSharePath = location.pathname.startsWith("/share");
+  // Profile data (including mutual contacts) belongs to this route and viewer.
+  const requestScope = useMemo(
+    () => ({ latestRequest: 0 }),
+    [
+      params.userID,
+      isSharePath,
+      authentication.auth,
+      authentication.user.id,
+      authentication.active_entity_context?.id,
+    ],
+  );
+  const activeScope = useRef<typeof requestScope | null>(null);
+  const [loadedScope, setLoadedScope] = useState<typeof requestScope | null>(null);
+
+  useLayoutEffect(() => {
+    activeScope.current = requestScope;
+    return () => {
+      activeScope.current = null;
+    };
+  }, [requestScope]);
 
   const { theme } = useTheme();
 
@@ -55,22 +74,27 @@ function ProfileContainer() {
     }
   }, [authentication, isSharePath]);
 
-  const GetProfileInfoProcess = (callback: () => void = () => { }) => {
+  const GetProfileInfoProcess = (callback: () => void = () => {}) => {
+    if (activeScope.current !== requestScope) return;
     if (isReservedProfilePath(params.userID)) {
       setisError(true);
-      setisloaded(true);
+      setLoadedScope(requestScope);
       return;
     }
+    const requestNumber = ++requestScope.latestRequest;
     GetProfileInfo({
       userID: params.userID,
     })
       .then((response) => {
-        // if (response.data.status) {
-        // const result: any = jwtDecode(response.data);
+        if (activeScope.current !== requestScope) return;
+        if (requestNumber !== requestScope.latestRequest) {
+          if (response.data) callback();
+          return;
+        }
         if (response.data) {
           setisError(false);
           settype(response.data.data.type);
-          setisloaded(true);
+          setLoadedScope(requestScope);
           callback();
 
           if (response.data.data.type === "user") {
@@ -80,25 +104,25 @@ function ProfileContainer() {
           }
         } else {
           setisError(true);
-          setisloaded(true);
+          setLoadedScope(requestScope);
           setprofileInfo(null);
         }
-        // } else {
-        //   setprofileInfo(null);
-        //   setisloaded(false);
-        // }
       })
       .catch((err) => {
+        if (
+          activeScope.current !== requestScope ||
+          requestNumber !== requestScope.latestRequest
+        ) return;
         setisError(true);
         setprofileInfo(null);
-        setisloaded(true);
+        setLoadedScope(requestScope);
         console.log(err);
       });
   };
 
   useEffect(() => {
     GetProfileInfoProcess();
-  }, [params.userID, policyVersion]);
+  }, [requestScope, policyVersion]);
 
   // Do not resolve a reserved root to someone's legacy profile. Studio's
   // load-balancer route can be deployed later without a reload loop here.
@@ -109,7 +133,7 @@ function ProfileContainer() {
       <Route
         path="/"
         element={
-          isloaded ? (
+          loadedScope === requestScope ? (
             isError ? (
               <BrokenLink
                 label="Link is broken."
