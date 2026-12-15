@@ -4,6 +4,7 @@ import { ReactNode, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import MapFeedSettings from "./section/MapFeedSettings";
+import MapThemes from "./section/MapThemes";
 import ArchivedMessages from "./section/ArchivedMessages";
 import { Card, Icon, IconBtn, useTheme } from "@/reusables/design";
 import PersonalInformation from "./section/PersonalInformation";
@@ -127,17 +128,24 @@ function Settings({ isModal }: { isModal: boolean }) {
         ],
       },
       {
-        category: "Location",
-        description: "View and/or Modify how the app displays your location.",
+        category: "Map",
+        description: "Manage Map Feed appearance and location.",
         items: [
           {
             key: "map",
-            icon: "map",
-            name: "Map Feed Access",
-            description:
-              "Change how Map Feed use or display your location relative to your existing connections.",
+            icon: "location_on",
+            name: "Location",
+            description: "Change how Map Feed uses or displays your location.",
             isDisabled: false,
             component: <MapFeedSettings />,
+          },
+          {
+            key: "map-themes",
+            icon: "palette",
+            name: "Themes",
+            description: "Choose how Map Feed looks.",
+            isDisabled: false,
+            component: <MapThemes />,
           },
         ],
       },

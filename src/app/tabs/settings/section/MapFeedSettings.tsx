@@ -31,7 +31,7 @@ function MapFeedSettings() {
     <div className="tw-w-full tw-h-full tw-flex tw-gap-[10px] tw-flex-col tw-items-start tw-font-Inter">
       <div className="tw-w-full tw-flex tw-items-start">
         <span className="tw-text-[16px] tw-font-Inter tw-font-semibold">
-          Map Feed Access
+          Location
         </span>
       </div>
       <div className="tw-w-full tw-flex tw-flex-col tw-items-start tw-gap-[15px]">
@@ -48,6 +48,7 @@ function MapFeedSettings() {
             <label className="switch">
               <input
                 type="checkbox"
+                aria-label="Enable location"
                 id="input_switch_map_settings"
                 checked={usersettings.map_feed_access.enable_location}
                 onChange={(e) => {
@@ -86,6 +87,7 @@ function MapFeedSettings() {
               <label className="switch">
                 <input
                   type="checkbox"
+                  aria-label="Share location"
                   id="input_switch_map_settings"
                   checked={usersettings.map_feed_access.share_location}
                   onChange={(e) => {
