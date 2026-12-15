@@ -52,6 +52,9 @@ import { SET_COORDINATES, SET_USER_SETTINGS } from "@/redux/types";
 import { persistSettings } from "@/reusables/hooks/localforagehelper";
 import { useWakeLock } from "react-screen-wake-lock";
 import { useTheme } from "@/reusables/design";
+import { mapFeedBuildingTiles, useMapFeedAppearance } from "./useMapFeedAppearance";
+
+const webBuildingSourceId = "chatterloop-web-building-tiles";
 
 function MapFeed() {
   const authentication: AuthenticationInterface = useSelector(
@@ -158,15 +161,11 @@ function MapFeed() {
     });
   };
 
-  /* The basemap used to flip to its dark style on a wall-clock rule (dark
-   * 6PM-6AM). That left the basemap and the overlay chrome disagreeing for
-   * most of the day - dark tiles under a white panel in the evening, and a
-   * light basemap under a dark-themed app all morning. Both now follow the
-   * one theme the user actually picked. */
   const { theme } = useTheme();
-  const isDarkMode = theme === "dark";
-
   const [toggle3Drenders, settoggle3Drenders] = useState<boolean>(false);
+  const appearance = useMapFeedAppearance(theme, toggle3Drenders);
+  const isDarkMode = appearance.theme === "dark";
+  const showDefaultBuildings = toggle3Drenders && !appearance.hasThemeBuildings;
 
   const myLocation = useMemo<ICoordinatesAnchor>(() => {
     if (authentication.user.userID) {
@@ -737,7 +736,11 @@ function MapFeed() {
     });
   }, [UsersInMap, othersLocation]);
 
-  return (
+  if (!appearance.ready) {
+    return <div className="tw-absolute tw-inset-0 tw-bg-[var(--bg)]" aria-busy="true" />;
+  }
+
+  const map = (
     <Map
       ref={mapRef}
       initialViewState={{
@@ -749,8 +752,7 @@ function MapFeed() {
           ? toFollowLocation.heading * 1
           : -17.6,
       }}
-      sky={false}
-      antialias={true}
+      canvasContextAttributes={{ antialias: true }}
       scrollZoom={!followLocation}
       dragRotate={!followLocation}
       dragPan={!followLocation}
@@ -763,11 +765,7 @@ function MapFeed() {
         position: "absolute",
         overflowY: "hidden",
       }}
-      mapStyle={
-        isDarkMode
-          ? "https://api.maptiler.com/maps/basic-v2-dark/style.json?key=AqtwgEiGiqzjVxuM07x4"
-          : "https://api.maptiler.com/maps/basic-v2/style.json?key=AqtwgEiGiqzjVxuM07x4"
-      }
+      mapStyle={appearance.mapStyle}
       onClick={handleClick}
     >
       {toggleProfileView && (
@@ -775,7 +773,7 @@ function MapFeed() {
       )}
 
       {toggleSpeed && currentMode === 2 && (
-        <SpeedPopup coordinates={myLocation!} maxSpeed={200} />
+        <SpeedPopup coordinates={myLocation!} maxSpeed={200} theme={appearance.theme} />
       )}
 
       {othersLocation.map((mp: ICoordinatesAnchor, i: number) => {
@@ -786,7 +784,7 @@ function MapFeed() {
               {followLocation === mp.referenceID &&
                 mp.mode.currentMode === 2 &&
                 mp.mode.ifSpeedShown && (
-                  <SpeedPopup coordinates={mp} maxSpeed={200} />
+                  <SpeedPopup coordinates={mp} maxSpeed={200} theme={appearance.theme} />
                 )}
               {followLocation === mp.referenceID && (
                 <ProfilePopup
@@ -837,6 +835,7 @@ function MapFeed() {
             type: "Point",
             coordinates: [myLocation!.longitude, myLocation!.latitude],
           },
+          properties: null,
         }}
       >
         <Layer
@@ -855,16 +854,16 @@ function MapFeed() {
         />
       </Source>
 
-      {toggle3Drenders && (
+      {showDefaultBuildings && (
         <>
           <Source
-            id="openmaptiles"
+            id={webBuildingSourceId}
             type="vector"
-            url="https://api.maptiler.com/tiles/v3/tiles.json?key=AqtwgEiGiqzjVxuM07x4"
+            url={mapFeedBuildingTiles}
           />
           <Layer
-            id="3d-buildings"
-            source="openmaptiles"
+            id="chatterloop-web-3d-buildings"
+            source={webBuildingSourceId}
             source-layer="building"
             type="fill-extrusion"
             minzoom={15}
@@ -907,9 +906,9 @@ function MapFeed() {
         </>
       )}
 
-      <Layer
-        id="place-labels-top"
-        source="openmaptiles"
+      {showDefaultBuildings && <Layer
+        id="chatterloop-web-place-labels"
+        source={webBuildingSourceId}
         source-layer="place"
         type="symbol"
         minzoom={12}
@@ -928,7 +927,7 @@ function MapFeed() {
           "text-halo-color": isDarkMode ? "#000000" : "#ffffff",
           "text-halo-width": 2,
         }}
-      />
+      />}
       {!isMobileView ? (
         <motion.div
           initial={{
@@ -1423,6 +1422,15 @@ function MapFeed() {
         </motion.div>
       )}
     </Map>
+  );
+
+  return (
+    <div
+      className="cl-redesign cl-map-feed tw-absolute tw-inset-0 tw-bg-[var(--bg)]"
+      data-theme={appearance.theme}
+    >
+      {map}
+    </div>
   );
 }
 

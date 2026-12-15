@@ -122,7 +122,11 @@ export default function MapThemes() {
           </button>
         </div>
       </Card>
-      <p className={secondary + " tw-m-0"}>These preferences are saved in this browser for the web Map Feed update.</p>
+      <p className={secondary + " tw-m-0"}>
+        {preferences.dayNightCycle
+          ? "The app and navigation keep their own theme."
+          : "Map Feed follows the app’s Light or Dark mode."}
+      </p>
       {notice && <p role="alert" className={secondary + " tw-m-0"}>{notice}</p>}
 
       <section aria-labelledby="saved-map-themes">

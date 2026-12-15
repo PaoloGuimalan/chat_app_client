@@ -2,13 +2,12 @@ import { SpeedPopupProp } from "@/reusables/vars/props";
 import { Popup } from "@vis.gl/react-maplibre";
 import { SemiCircleProgress } from "react-semicircle-progressbar";
 import { motion } from "framer-motion";
-import { useTheme } from "@/reusables/design";
+import type { Theme } from "@/reusables/design";
 
-function SpeedPopup({ coordinates, maxSpeed }: SpeedPopupProp) {
+function SpeedPopup({ coordinates, maxSpeed, theme }: SpeedPopupProp & { theme: Theme }) {
   /* react-semicircle-progressbar paints SVG strokes, which cannot read a CSS
    * variable off the popup, so the track colour is resolved here instead.
    * Both values are --surface-3. */
-  const { theme } = useTheme();
   const trackColor = theme === "dark" ? "#222a3a" : "#eceff3";
 
   const speedPercentage =

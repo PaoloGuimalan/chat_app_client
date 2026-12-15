@@ -19,6 +19,7 @@ export interface MapThemePreferences {
 }
 
 const storage = localforage.createInstance({ name: "chatterloop", storeName: "map_themes" });
+const preferencesChanged = "chatterloop:map-theme-preferences";
 const endpoint = () => `${envs.USER_SERVICE_API}/api/maps/themes/`;
 const options = (signal?: AbortSignal) => ({
   headers: { "x-access-token": localStorage.getItem("authtoken") },
@@ -78,4 +79,20 @@ export async function readMapThemeSettings() {
 
 export async function saveMapThemePreferences(preferences: MapThemePreferences) {
   await storage.setItem("preferences", preferences);
+  window.dispatchEvent(new Event(preferencesChanged));
+}
+
+export function subscribeToMapThemePreferences(onChange: () => void) {
+  window.addEventListener(preferencesChanged, onChange);
+  return () => window.removeEventListener(preferencesChanged, onChange);
+}
+
+export async function readMapFeedAppearance() {
+  const preferences = await storage.getItem<MapThemePreferences>("preferences");
+  const selected = preferences?.selectedId;
+  const saved = selected == null ? null : await storage.getItem<unknown>(`theme:${selected}`);
+  return {
+    dayNightCycle: preferences?.dayNightCycle === true,
+    theme: isDownloadedTheme(saved) && saved.id === selected ? saved : null,
+  };
 }
