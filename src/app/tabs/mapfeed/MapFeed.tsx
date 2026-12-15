@@ -12,6 +12,7 @@ import {
   Map,
   Source,
   Layer,
+  type MapStyleDataEvent,
   // GeolocateControl
 } from "@vis.gl/react-maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -55,6 +56,18 @@ import { useTheme } from "@/reusables/design";
 import { mapFeedBuildingTiles, useMapFeedAppearance } from "./useMapFeedAppearance";
 
 const webBuildingSourceId = "chatterloop-web-building-tiles";
+const currentLocationLayerId = "gps-circle";
+
+function placeCurrentLocationBelowBuildings({ target: map }: MapStyleDataEvent) {
+  const layerIds = map.getLayersOrder();
+  const markerIndex = layerIds.indexOf(currentLocationLayerId);
+  if (markerIndex < 1) return;
+
+  const buildingLayer = layerIds.slice(0, markerIndex).find(
+    (id) => map.getLayer(id)?.type === "fill-extrusion",
+  );
+  if (buildingLayer) map.moveLayer(currentLocationLayerId, buildingLayer);
+}
 
 function MapFeed() {
   const authentication: AuthenticationInterface = useSelector(
@@ -679,7 +692,7 @@ function MapFeed() {
         .filter((flt) => flt.referenceID !== authentication.user.userID)
         .map((mp) => `gps-circle-${mp.referenceID}`);
       const features = mapRef.current.queryRenderedFeatures(event.point, {
-        layers: ["gps-circle", ...coordinatesCircle], // Your layer ID
+        layers: [currentLocationLayerId, ...coordinatesCircle],
       });
 
       if (features.length > 0) {
@@ -766,6 +779,7 @@ function MapFeed() {
         overflowY: "hidden",
       }}
       mapStyle={appearance.mapStyle}
+      onStyleData={placeCurrentLocationBelowBuildings}
       onClick={handleClick}
     >
       {toggleProfileView && (
@@ -839,7 +853,7 @@ function MapFeed() {
         }}
       >
         <Layer
-          id="gps-circle"
+          id={currentLocationLayerId}
           type="circle"
           paint={{
             "circle-radius": 8,
