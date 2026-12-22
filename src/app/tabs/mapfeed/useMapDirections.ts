@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ICoordinatesAnchor } from "@/reusables/vars/interfaces";
 import {
-  distance, mapRequestError, matchRoute, measureRoute, pointOf, readNavigationAudio,
+  distance, isPoint, mapRequestError, matchRoute, measureRoute, pointOf, readNavigationAudio,
   readTrip, requestRoutes, writeMapCache,
   type Avoid, type Place, type Point, type Route, type Transport,
 } from "./mapNavigation";
@@ -11,6 +11,7 @@ interface TripProgress {
   index: number;
   point: Point;
   snapped?: Point;
+  fixTimestamp?: number;
 }
 
 export function useMapDirections(account: string, location: ICoordinatesAnchor | null) {
@@ -86,35 +87,54 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
   }
 
   useEffect(() => {
-    if (!trip || !path || !location || document.hidden) return;
-    const now = Date.now();
-    const when = location.timestamp ?? now;
-    const accuracy = location.accuracy ?? 0;
+    if (!trip || !path) return;
     const state = drift.current;
-    if (when <= state.lastFix || now - when > 20000 || accuracy > 65) return;
-    const point = pointOf(location);
-    const match = matchRoute(path, point, lastProgress.current);
-    const distanceLeft = Math.max(0, path.total - match.traveled);
-    const destinationDistance = distance(point, pointOf(trip.place));
-    state.lastFix = when;
-    if (destinationDistance <= 35 && distanceLeft < 65) {
-      finish("You’ve arrived.");
+    const resetOffRoute = () => { state.count = 0; state.since = 0; };
+    if (!location || document.hidden) {
+      resetOffRoute();
       return;
     }
-    const tolerance = Math.max(30, Math.min(95, accuracy * 1.6 + (location.speed ?? 0)));
+    const now = Date.now();
+    const when = location.timestamp ?? now;
+    const { accuracy } = location;
+    if (when <= state.lastFix) return;
+    const elapsed = state.lastFix ? (when - state.lastFix) / 1000 : Infinity;
+    state.lastFix = when;
+    if (elapsed > 8) resetOffRoute();
+    if (now - when > 20000 || accuracy == null || !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 65) {
+      resetOffRoute();
+      return;
+    }
+    const point = pointOf(location);
+    const match = matchRoute(path, point);
+    const tolerance = Math.max(45, accuracy + 22);
     if (match.meters <= tolerance) {
-      state.count = 0;
-      state.since = 0;
-      const advanced = match.traveled >= lastProgress.current;
-      lastProgress.current = Math.max(lastProgress.current, match.traveled);
+      resetOffRoute();
+      if (reroute.current) {
+        reroute.current.abort();
+        reroute.current = null;
+        setNotice("");
+      }
+      const speed = location.speed != null && Number.isFinite(location.speed) ? Math.max(25, location.speed) : 25;
+      const reachable = lastProgress.current + Math.max(90, speed * elapsed + tolerance);
+      const local = match.traveled <= reachable ? match : matchRoute(path, point, reachable);
+      if (local.meters > tolerance) return;
+      const advanced = local.traveled >= lastProgress.current;
+      const traveled = Math.max(lastProgress.current, local.traveled);
+      lastProgress.current = traveled;
+      if (path.total - traveled <= 28 &&
+          distance(point, path.points[path.points.length - 1]) <= Math.max(22, accuracy)) {
+        finish("You’ve arrived.");
+        return;
+      }
       setProgress((previous) => advanced || !previous
-        ? { traveled: lastProgress.current, index: match.index, point: match.point, snapped: match.point }
-        : { ...previous, snapped: match.point });
+        ? { traveled, index: local.index, point: local.point, snapped: local.point, fixTimestamp: when }
+        : { ...previous, snapped: local.point, fixTimestamp: when });
       const stepIndex = trip.route.steps.findIndex((step, index) =>
-        index > 0 && path.meters[step.start_index] > match.traveled + 1);
+        index > 0 && path.meters[step.start_index] > traveled + 1);
       const step = trip.route.steps[stepIndex];
       if (!step || stepIndex <= cue.current) return;
-      const meters = path.meters[step.start_index] - match.traveled;
+      const meters = path.meters[step.start_index] - traveled;
       const walking = trip.transport === "walk" || trip.transport === "hike";
       const lead = walking
         ? Math.min(40, Math.max(25, (location.speed ?? 0) * 15))
@@ -143,7 +163,11 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
       return;
     }
 
-    setProgress((previous) => previous?.snapped ? { ...previous, snapped: undefined } : previous);
+    const origin = isPoint(trip.origin) ? trip.origin : path.points[0];
+    if (lastProgress.current < 70 && distance(point, origin) <= tolerance + 20) {
+      resetOffRoute();
+      return;
+    }
     if (!state.since) state.since = when;
     state.count++;
     if (state.count < 3 || when - state.since < 5000 || now < state.retryAt || reroute.current) return;
@@ -154,7 +178,7 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
     requestRoutes(point, trip.place, trip.transport, trip.avoid, "reroute", controller.signal)
       .then(([route]) => {
         if (controller.signal.aborted) return;
-        const next = { ...trip, route };
+        const next = { ...trip, route, origin: point };
         writeMapCache(tripKey, next);
         setTrip(next);
         setNotice("");
@@ -190,7 +214,7 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
         void audio.current.resume().catch(() => undefined);
       } catch { /* Audio availability does not block navigation. */ }
     }
-    const next = { place, route, ...options };
+    const next = { place, route, origin: pointOf(location), ...options };
     drift.current.retryAt = 0;
     writeMapCache(tripKey, next);
     setTrip(next);

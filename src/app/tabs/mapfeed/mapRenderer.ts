@@ -1,6 +1,7 @@
 import { LngLat, LngLatBounds, type GeoJSONSource, type Map as LibreMap } from "maplibre-gl";
+import type { ICoordinatesAnchor } from "@/reusables/vars/interfaces";
 import { mapFeedBuildingTiles } from "./useMapFeedAppearance";
-import { angleDelta, clamp, nearestSegment, type Point, type Route } from "./mapNavigation";
+import { angleDelta, clamp, isPoint, nearestSegment, pointOf, type Point, type Route } from "./mapNavigation";
 
 const gps = "chatterloop-web-location";
 const paths = "chatterloop-web-routes";
@@ -85,25 +86,58 @@ export function drawRoutes(map: LibreMap, routes: Route[], selected: number, tra
   map.getSource<GeoJSONSource>(paths)?.setData({ type: "FeatureCollection", features });
 }
 
-export function roadPosition(map: LibreMap, gpsPoint: Point, accuracy: number) {
-  if (!map.getSource(gps) || map.getZoom() < 14 || accuracy > 50) return gpsPoint;
+const drivableRoads = new Set(["motorway", "trunk", "primary", "secondary", "tertiary", "minor", "service"]);
+const roadLayerName = /\b(?:roads?|transportation|streets?)\b/i;
+
+export function roadPosition(map: LibreMap, fix: ICoordinatesAnchor): Point {
+  const gpsPoint = pointOf(fix);
+  const { accuracy, heading, speed } = fix;
+  if (!map.getSource(gps) || !isPoint(gpsPoint) ||
+    accuracy == null || !Number.isFinite(accuracy) || accuracy < 0 || accuracy > 45) return gpsPoint;
   const screen = map.project(gpsPoint);
-  const canvas = map.getContainer();
-  if (screen.x < 0 || screen.y < 0 || screen.x > canvas.clientWidth || screen.y > canvas.clientHeight) return gpsPoint;
-  const size = 45;
-  const roads = map.queryRenderedFeatures([[screen.x - size, screen.y - size], [screen.x + size, screen.y + size]]);
+  if (!Number.isFinite(screen.x) || !Number.isFinite(screen.y)) return gpsPoint;
+  // Downloadable themes can rename the road layers while keeping the same vector source layers.
+  const layers = map.getStyle().layers.filter((layer) => layer.type === "line" &&
+    (roadLayerName.test(layer.id) || roadLayerName.test((layer["source-layer"] ?? "").replace(/_/g, " ")))
+  ).map((layer) => layer.id);
+  if (!layers.length) return gpsPoint;
+  const size = 96;
+  const roads = map.queryRenderedFeatures([[screen.x - size, screen.y - size], [screen.x + size, screen.y + size]], { layers });
+  const radius = clamp(accuracy * 1.5, 12, 30);
+  const useHeading = speed != null && Number.isFinite(speed) && speed >= 3 &&
+    heading != null && Number.isFinite(heading) && heading >= 0 && heading < 360;
+  const latitudeScale = Math.cos(gpsPoint[1] * Math.PI / 180);
   let closest = gpsPoint;
-  let threshold = clamp(accuracy + 5, 15, 30);
+  let bestScore = Infinity;
   for (const road of roads) {
-    if (road.layer?.type !== "line" || !/road|transportation/i.test(road.sourceLayer ?? road.layer.id) ||
-      /path|pedestrian|footway|cycleway|rail|ferry|runway|aeroway/i.test(String(road.properties?.class ?? ""))) continue;
+    if (!drivableRoads.has(road.properties?.class)) continue;
     const geometry = road.geometry;
     const lines = geometry.type === "LineString" ? [geometry.coordinates] :
       geometry.type === "MultiLineString" ? geometry.coordinates : [];
     for (const line of lines) {
       for (let index = 1; index < line.length; index++) {
-        const match = nearestSegment(gpsPoint, line[index - 1] as Point, line[index] as Point);
-        if (match.meters < threshold) { threshold = match.meters; closest = match.point; }
+        const start = line[index - 1];
+        const end = line[index];
+        if (!isPoint(start) || !isPoint(end)) continue;
+        const east = angleDelta(start[0], end[0]) * latitudeScale;
+        const north = end[1] - start[1];
+        if (east === 0 && north === 0) continue;
+        const match = nearestSegment(gpsPoint, start, end);
+        if (match.meters > radius) continue;
+
+        let headingError = 0;
+        if (useHeading) {
+          const bearing = Math.atan2(east, north) * 180 / Math.PI;
+          const forward = Math.abs(angleDelta(heading, bearing));
+          const oneWay = String(road.properties.oneway);
+          headingError = oneWay === "1" ? forward : oneWay === "-1" ? 180 - forward : Math.min(forward, 180 - forward);
+          if (headingError > 60) continue;
+        }
+        const score = match.meters + headingError / 4;
+        if (score < bestScore) {
+          bestScore = score;
+          closest = match.point;
+        }
       }
     }
   }

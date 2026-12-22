@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LngLat, Map as LibreMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useDispatch, useSelector } from "react-redux";
@@ -22,6 +22,7 @@ const focusLabels = { free: "Free Roam", follow: "Follow", auto: "Auto Focus" };
 const focusIcons = { free: "location_searching", follow: "my_location", auto: "center_focus_strong" };
 const focusNext: Record<Focus, Focus> = { auto: "free", free: "follow", follow: "auto" };
 const duration = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450;
+const compactLandscape = () => window.matchMedia("(orientation: landscape) and (max-height: 519px)").matches;
 interface Menu {
   kind: "mode" | "transport" | "options" | "pin" | "info";
   anchor?: HTMLElement;
@@ -33,14 +34,14 @@ interface StateShape {
   usersettings: IUserSettings;
   rawcoordinates: ICoordinatesAnchor | null;
 }
-interface Props { locationError: string; mobileNavigation?: ReactNode }
+interface Props { locationError: string; mobile: boolean }
 
 export default function MapFeed(props: Props) {
   const auth = useSelector((state: StateShape) => state.authentication);
   return <MapFeedContent key={auth.user.entity_id} auth={auth} {...props} />;
 }
 
-function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { auth: AuthenticationInterface }) {
+function MapFeedContent({ auth, locationError, mobile }: Props & { auth: AuthenticationInterface }) {
   const dispatch = useDispatch();
   const settings = useSelector((state: StateShape) => state.usersettings);
   const gps = useSelector((state: StateShape) => state.rawcoordinates);
@@ -56,9 +57,8 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
   const [paused, setPaused] = useState(false);
   const [profile, setProfile] = useState(() => readMapCache<boolean>("chatterloop:map-profile") ?? true);
   const [speed, setSpeed] = useState(settings.map_feed_access.toggleSpeed);
-  const [tabsOpen, setTabsOpen] = useState(true);
-  const [transport, setTransport] = useState<Transport>(trip?.transport ?? (settings.map_feed_access.current_mode === 2 ? "drive" : "walk"));
-  const [avoid, setAvoid] = useState<Avoid[]>(trip?.avoid ?? []);
+  const [transport, setTransport] = useState<Transport>("walk");
+  const [avoid, setAvoid] = useState<Avoid[]>([]);
   const mode = trip?.transport ?? transport;
   const driving = drivingTransports.includes(mode);
   const showSpeed = driving && speed;
@@ -79,7 +79,6 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
   const canvas = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
-  const tabs = useRef<HTMLDivElement>(null);
   const controls = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -100,8 +99,8 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
   }, [account]);
   const drawnRoutes = useMemo(() => trip ? [trip.route] : routes, [trip, routes]);
   const traveled = useMemo(() => progress && path ? [...path.points.slice(0, progress.index + 1), progress.point] : undefined, [path, progress]);
-  const live = useRef({ focus, inspecting, enabled, threeD, displayedPlace, profile, showSpeed, trip, appearance, tabsOpen });
-  live.current = { focus, inspecting, enabled, threeD, displayedPlace, profile, showSpeed, trip, appearance, tabsOpen };
+  const live = useRef({ focus, inspecting, enabled, threeD, displayedPlace, profile, showSpeed, trip, appearance, mobile });
+  live.current = { focus, inspecting, enabled, threeD, displayedPlace, profile, showSpeed, trip, appearance, mobile };
 
   function save(update: Partial<IUserSettings["map_feed_access"]>) {
     const next = { ...settings, map_feed_access: { ...settings.map_feed_access, ...update } };
@@ -115,7 +114,6 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
     setTransport(next);
     setAvoid(compatible);
     nav.setOptions({ transport: next, avoid: compatible });
-    save({ current_mode: drivingTransports.includes(next) ? 2 : 0 });
   }
 
   function selectPlace(place: Place) {
@@ -132,9 +130,8 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
     if (!renderer || !root.current) return;
     const current = live.current;
     const { clientWidth: width, clientHeight: height } = root.current;
-    const dock = current.tabsOpen ? tabs.current?.offsetHeight ?? 0 : 0;
-    const sheet = tabs.current && height >= 520 ? panel.current?.offsetHeight ?? 0 : 0;
-    const viewport = { left: 25, right: width - 26, top: Math.min(height * 0.31, (tools.current?.offsetHeight ?? 0) + 35), bottom: height - sheet - dock - 24 };
+    const sheet = current.mobile && !compactLandscape() ? panel.current?.offsetHeight ?? 0 : 0;
+    const viewport = { left: 25, right: width - 26, top: Math.min(height * 0.31, (tools.current?.offsetHeight ?? 0) + 35), bottom: height - sheet - 24 };
     const usable = viewport.bottom > viewport.top;
     const move = (element: HTMLElement, point: { x: number; y: number }) => {
       element.style.transform = "translate3d(" + point.x + "px," + point.y + "px,0)";
@@ -274,13 +271,12 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
   function followPadding() {
     const width = root.current?.clientWidth ?? 400;
     const height = root.current?.clientHeight ?? 800;
-    const dock = tabsOpen ? tabs.current?.offsetHeight ?? 0 : 0;
-    const guidance = tabs.current && height >= 520 && trip ? panel.current?.offsetHeight ?? 0 : 0;
+    const guidance = mobile && !compactLandscape() && trip ? panel.current?.offsetHeight ?? 0 : 0;
     return {
       left: Math.min(showSpeed ? 124 : 20, width * 0.3),
       right: Math.min(profile ? (width < 800 ? 167 : 218) : 20, width * 0.52),
       top: showSpeed ? 55 : 12,
-      bottom: Math.min((profile ? 119 : 16) + dock + guidance, height * 0.55),
+      bottom: Math.min((profile ? 119 : 16) + guidance, height * 0.55),
     };
   }
 
@@ -294,7 +290,8 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
       return;
     }
     const raw = pointOf(location);
-    const end = trip ? progress?.snapped ?? raw : driving ? roadPosition(renderer, raw, location.accuracy ?? 0) : raw;
+    const routeMatch = progress?.fixTimestamp === location.timestamp ? progress?.snapped : undefined;
+    const end = trip ? routeMatch ?? raw : driving ? roadPosition(renderer, location) : raw;
     const start = rendered.current ?? end;
     const freshFix = lastCameraFix.current !== location.timestamp;
     lastCameraFix.current = location.timestamp;
@@ -341,18 +338,17 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
     return () => cancelAnimationFrame(animation.current);
   // GPS fixes animate the marker and followed camera together.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location, focus, inspecting, threeD, driving, styleRevision, trip, progress?.snapped, profile, showSpeed, tabsOpen]);
+  }, [location, focus, inspecting, threeD, driving, styleRevision, trip, progress?.fixTimestamp, progress?.snapped, profile, showSpeed, mobile]);
 
   function framing(route: boolean) {
     const width = root.current?.clientWidth ?? 400;
     const height = root.current?.clientHeight ?? 800;
-    const dock = tabsOpen ? tabs.current?.offsetHeight ?? 0 : 0;
-    const sideSheet = !mobileNavigation || height < 520;
+    const sideSheet = !mobile || compactLandscape();
     return {
       left: Math.min(sideSheet && route ? (panel.current?.offsetWidth ?? 0) + 25 : 28, width * 0.53),
       right: Math.min((controls.current?.offsetWidth ?? 40) + 21, width * 0.22),
       top: Math.min((tools.current?.offsetHeight ?? 42) + 24, height * 0.31),
-      bottom: Math.min(dock + (sideSheet ? 0 : panel.current?.offsetHeight ?? 0) + 24, height * 0.44),
+      bottom: Math.min((sideSheet ? 0 : panel.current?.offsetHeight ?? 0) + 24, height * 0.44),
     };
   }
 
@@ -445,14 +441,12 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
     const observer = new ResizeObserver(() => {
       if (root.current) {
         root.current.style.setProperty("--mf-panel", (panel.current?.offsetHeight ?? 0) + "px");
-        root.current.style.setProperty("--mf-tabs", (tabsOpen ? tabs.current?.offsetHeight ?? 0 : 0) + "px");
       }
       updateOverlays();
       resized((value) => value + 1);
     });
     if (root.current) observer.observe(root.current);
     if (panel.current) observer.observe(panel.current);
-    if (tabs.current) observer.observe(tabs.current);
     const viewport = window.visualViewport;
     const reposition = () => resized((value) => value + 1);
     viewport?.addEventListener("resize", reposition);
@@ -462,7 +456,7 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
     };
   // Observe the sheet only while it is part of the displayed layout.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchOpen, Boolean(displayedPlace), Boolean(trip), mobileNavigation, tabsOpen]);
+  }, [searchOpen, Boolean(displayedPlace), Boolean(trip), mobile]);
 
   useLayoutEffect(() => {
     if (!popup.current || !root.current) return;
@@ -471,7 +465,7 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
     const gap = 12;
     if (searchOpen && tools.current) {
       const rect = tools.current.getBoundingClientRect();
-      const beside = !mobileNavigation && bounds.right - rect.right >= 260;
+      const beside = !mobile && bounds.right - rect.right >= 260;
       const top = beside ? rect.top : rect.bottom + 8;
       const visibleBottom = window.visualViewport
         ? window.visualViewport.height + window.visualViewport.offsetTop : bounds.bottom;
@@ -531,9 +525,8 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
   const displayStatus = mapError || nav.notice || locationStatus;
   const availableAvoid: Avoid[] = mode === "drive" ? ["tolls", "ferries", "highways"] : ["ferries"];
 
-  return <div className="mf-root cl-redesign" data-theme={appearance.theme} data-mobile={Boolean(mobileNavigation)}
-    data-sheet={Boolean(displayedPlace && (!searchOpen || !mobileNavigation))}
-    data-tabs={tabsOpen ? "visible" : "hidden"} ref={root} aria-label="Map Feed">
+  return <div className="mf-root cl-redesign" data-theme={appearance.theme} data-mobile={mobile}
+    data-sheet={Boolean(displayedPlace && (!searchOpen || !mobile))} ref={root} aria-label="Map Feed">
     <div className="mf-canvas" ref={canvas} />
     <MapLocationOverlays auth={auth} place={displayedPlace} navigating={Boolean(trip)} located={Boolean(location)}
       showProfile={profile} showSpeed={showSpeed} speed={location?.speed ?? null}
@@ -578,7 +571,7 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
         onClick={() => { setSpeed(!speed); save({ toggleSpeed: !speed }); }} />}
     </div>
     {displayStatus && <div className="mf-status mf-surface" role="status">{displayStatus}</div>}
-    {(!searchOpen || !mobileNavigation) && <RoutePanel nav={nav} panelRef={panel} mode={mode} driving={driving}
+    {(!searchOpen || !mobile) && <RoutePanel nav={nav} panelRef={panel} mode={mode} driving={driving}
       avoid={trip?.avoid ?? avoid} locationEnabled={enabled} hasLocation={Boolean(location)} locationError={locationError}
       optionsOpen={menu?.kind === "options"} onOptions={(event) => openMenu("options", event.currentTarget)}
       onClose={() => { setMenu(null); nav.selectPlace(null); setQuery(""); }} onEnableLocation={() => save({ enable_location: true })}
@@ -588,14 +581,6 @@ function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { aut
 
     <div className="mf-info"><MapControl icon="info_outline" label="Map information"
       onClick={(event) => openMenu("info", event.currentTarget)} /></div>
-    {mobileNavigation && <>
-      <button type="button" className="mf-tab-handle mf-surface" aria-controls="mf-navigation" aria-expanded={tabsOpen}
-        aria-label={tabsOpen ? "Hide tabs" : "Show tabs"} onClick={() => setTabsOpen((value) => !value)}>
-        <Icon n={tabsOpen ? "keyboard_arrow_down" : "keyboard_arrow_up"} s={20} />
-      </button>
-      <div id="mf-navigation" ref={tabs} className="mf-navigation cl-redesign" aria-hidden={!tabsOpen} data-theme={theme}>{mobileNavigation}</div>
-    </>}
-
     {(searchOpen || menu) && <div className="mf-popover mf-surface" ref={popup}
       id={searchOpen ? "mf-places" : undefined} data-kind={searchOpen ? "search" : menu?.kind}>
       {searchOpen ? searchError ? <>

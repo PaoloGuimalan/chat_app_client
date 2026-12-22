@@ -83,7 +83,7 @@ export function Instruction({ nav }: { nav: ReturnType<typeof useMapDirections> 
     : maneuver?.includes("roundabout") ? "roundabout_right" : maneuver === "arrive" ? "flag" : "straight";
   return <div className="mf-instruction mf-surface">
     <span className="mf-choice-icon"><Icon n={icon} s={24} /></span>
-    <span><strong>{nav.step?.instruction ?? "Continue to your destination"}</strong>
+    <span className="mf-instruction-copy"><strong>{nav.step?.instruction ?? "Continue to your destination"}</strong>
       {nav.metersToStep != null && <small>In {metersText(nav.metersToStep)}</small>}</span>
   </div>;
 }

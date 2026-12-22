@@ -40,6 +40,7 @@ export interface Trip {
   route: Route;
   transport: Transport;
   avoid: Avoid[];
+  origin?: Point;
 }
 
 export const transports: Record<Transport, { label: string; icon: string }> = {
@@ -129,14 +130,14 @@ export function distance(a: Point, b: Point) {
   return 12742000 * Math.asin(Math.sqrt(clamp(h, 0, 1)));
 }
 
-export function nearestSegment(point: Point, start: Point, end: Point) {
+export function nearestSegment(point: Point, start: Point, end: Point, maxFraction = 1) {
   const scale = Math.cos(point[1] * radians);
   const lng = angleDelta(start[0], end[0]);
   const x = lng * scale;
   const y = end[1] - start[1];
   const length = x * x + y * y;
   const fraction = length
-    ? clamp((angleDelta(start[0], point[0]) * scale * x + (point[1] - start[1]) * y) / length, 0, 1)
+    ? clamp((angleDelta(start[0], point[0]) * scale * x + (point[1] - start[1]) * y) / length, 0, maxFraction)
     : 0;
   const snapped: Point = [((start[0] + lng * fraction + 540) % 360) - 180, start[1] + y * fraction];
   return { point: snapped, fraction, meters: distance(point, snapped) };
@@ -151,14 +152,16 @@ export function measureRoute(route: Route) {
   return { points, meters, total: meters[meters.length - 1] };
 }
 
-export function matchRoute(path: ReturnType<typeof measureRoute>, point: Point, previous: number) {
-  let closest: { index: number; point: Point; traveled: number; meters: number; score: number } | undefined;
-  for (let index = 0; index < path.points.length - 1; index++) {
-    const segment = nearestSegment(point, path.points[index], path.points[index + 1]);
-    const traveled = path.meters[index] + segment.fraction * (path.meters[index + 1] - path.meters[index]);
-    // Favor nearby progress when parallel or intersecting pieces are equally good matches.
-    const score = segment.meters + Math.min(18, Math.abs(traveled - previous) / 80);
-    if (!closest || score < closest.score) closest = { ...segment, index, traveled, score };
+export function matchRoute(path: ReturnType<typeof measureRoute>, point: Point, maxTraveled = Infinity) {
+  let closest: { index: number; point: Point; traveled: number; meters: number } | undefined;
+  for (let index = 0; index < path.points.length - 1 && path.meters[index] <= maxTraveled; index++) {
+    const start = path.meters[index];
+    const length = path.meters[index + 1] - start;
+    const maxFraction = length ? Math.min(1, (maxTraveled - start) / length) : 0;
+    const segment = nearestSegment(point, path.points[index], path.points[index + 1], maxFraction);
+    if (!closest || segment.meters < closest.meters) {
+      closest = { ...segment, index, traveled: start + segment.fraction * length };
+    }
   }
   return closest!;
 }

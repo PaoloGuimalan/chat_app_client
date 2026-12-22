@@ -443,13 +443,6 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
   const orderedMobileNavItems = mobileNavOrder
     .map((key) => mobileNavItems.find((item) => item.key === key))
     .filter((item): item is RailItem => Boolean(item));
-  const mapNavItems = ["home", "messages", "contacts", "map", "servers"]
-    .map((key) => railItems.find((item) => item.key === key))
-    .filter((item): item is RailItem => Boolean(item));
-  mapNavItems.push({
-    key: "menu", icon: "menu", label: "Menu", isActive: false,
-    onClick: () => navigate("/user"),
-  });
 
   const collapsedConversations = minimizedconversation.filter(
     (flt: any) => flt.collapsed,
@@ -459,7 +452,8 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
   );
 
   const showRail = !isMobileView && !isMapFeedMobileView;
-  const showMobileNav = isMobileView && !isMapFeedMobileView;
+  const showMobileTopBar = isMobileView && !isMapFeedMobileView;
+  const showMobileNav = isMobileView || isMapFeedMobileView;
   const messagesRouteActive = currentPathname === '/messages' || currentPathname.startsWith('/messages/');
   const floatingMessagesActive = screensizelistener.W > 900 && minimizedconversation.length > 0;
 
@@ -504,7 +498,7 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
             position: "relative",
           }}
         >
-          {showMobileNav && (
+          {showMobileTopBar && (
             <MobileTopBar
               onProfile={onProfileClick}
               onExplore={() => navigate("/explore")}
@@ -567,8 +561,7 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
                 <Route path="/contacts" element={<Contacts />} />
                 <Route path="/explore" element={<SearchPage />} />
                 <Route path="/mapfeed" element={
-                  <MapFeed locationError={mapLocationError}
-                    mobileNavigation={isMapFeedMobileView ? <MobileNav items={mapNavItems} mapFeed /> : null} />
+                  <MapFeed locationError={mapLocationError} mobile={isMapFeedMobileView} />
                 } />
                 <Route path="/servers/*" element={<Servers />} />
                 <Route path="/pages/*" element={<Pages />} />
@@ -1044,11 +1037,9 @@ function TopBarAction({
   );
 }
 
-function MobileNav({ items, mapFeed = false }: { items: RailItem[]; mapFeed?: boolean }) {
+function MobileNav({ items }: { items: RailItem[] }) {
   return (
     <nav
-      aria-label="Main navigation"
-      className={mapFeed ? "map-feed-mobile-tabs" : undefined}
       style={{
         display: "flex",
         height: "var(--bottomnav-h)",
@@ -1064,9 +1055,6 @@ function MobileNav({ items, mapFeed = false }: { items: RailItem[]; mapFeed?: bo
         return (
           <button
             key={it.key}
-            type="button"
-            aria-label={it.label}
-            aria-current={on ? "page" : undefined}
             onClick={it.onClick}
             style={{
               flex: 1,
@@ -1082,9 +1070,7 @@ function MobileNav({ items, mapFeed = false }: { items: RailItem[]; mapFeed?: bo
               position: "relative",
             }}
           >
-            <span className={mapFeed ? "map-feed-tab-icon" : undefined}>
-              <Icon n={it.icon} s={it.key === "communities" ? 28 : 24} />
-            </span>
+            <Icon n={it.icon} s={it.key === "communities" ? 28 : 24} />
             {it.badge ? (
               <span
                 style={{
@@ -1108,14 +1094,14 @@ function MobileNav({ items, mapFeed = false }: { items: RailItem[]; mapFeed?: bo
                 {it.badge}
               </span>
             ) : null}
-            {!mapFeed && <span
+            <span
               style={{
                 width: 5,
                 height: 5,
                 borderRadius: 999,
                 background: on ? "var(--brand)" : "transparent",
               }}
-            />}
+            />
           </button>
         );
       })}
