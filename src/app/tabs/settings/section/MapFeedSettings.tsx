@@ -78,8 +78,7 @@ function MapFeedSettings() {
               Share location
             </span>
             <span className="tw-text-[14px] tw-text-left tw-text-[#6b6b6d]">
-              Let your friend know where you are, and let anyone nearby see your
-              location.
+              Save your location-sharing preference.
             </span>
           </div>
           <div className="tw-w-full tw-flex tw-flex-row tw-items-start">

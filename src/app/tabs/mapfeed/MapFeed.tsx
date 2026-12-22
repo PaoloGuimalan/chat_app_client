@@ -1,1452 +1,641 @@
-/* eslint-disable react-hooks/exhaustive-deps */
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import {
-  Map,
-  Source,
-  Layer,
-  type MapStyleDataEvent,
-  // GeolocateControl
-} from "@vis.gl/react-maplibre";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { LngLat, Map as LibreMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import {
-  AuthenticationInterface,
-  ICoordinatesAnchor,
-  IUserSettings,
-  ProfileUserInfoInterface,
-} from "@/reusables/vars/interfaces";
 import { useDispatch, useSelector } from "react-redux";
-import ProfilePopup from "./partials/ProfilePopup";
-import { distance2D, motion, Point } from "framer-motion";
-import {
-  FaAngleDown,
-  FaAnglesUp,
-  FaAngleUp,
-  FaLocationCrosshairs,
-  FaRegCopy,
-} from "react-icons/fa6";
-import { GiCarWheel } from "react-icons/gi";
-import { BsPersonCircle } from "react-icons/bs";
-import DynamicToggleSwitch from "@/app/reusables/togglers/DynamicToggleSwitch";
-import { FaWalking } from "react-icons/fa";
-import { MdCardTravel, MdShareLocation } from "react-icons/md";
-import { SlSpeedometer } from "react-icons/sl";
-import { DotLottieReact } from "@lottiefiles/dotlottie-react";
-import WalkingLottie from "../../../assets/lotties/walking-lottie.json";
-import SuitCaseLottie from "../../../assets/lotties/suitcase-lottie.json";
-import SpeedPopup from "./partials/SpeedPopup";
-import {
-  // BroadcastCoordinatesRequest,
-  GetProfileInfo,
-  // SnapCoordinatesOpenRoute,
-} from "@/reusables/hooks/requests";
-import { useSearchParams } from "react-router-dom";
-import { HiOutlineSquare3Stack3D } from "react-icons/hi2";
-import { SET_COORDINATES, SET_USER_SETTINGS } from "@/redux/types";
+import { Btn, Icon, useTheme } from "@/reusables/design";
 import { persistSettings } from "@/reusables/hooks/localforagehelper";
-import { useWakeLock } from "react-screen-wake-lock";
-import { useTheme } from "@/reusables/design";
-import { mapFeedBuildingTiles, useMapFeedAppearance } from "./useMapFeedAppearance";
+import type { AuthenticationInterface, ICoordinatesAnchor, IUserSettings } from "@/reusables/vars/interfaces";
+import { SET_USER_SETTINGS } from "@/redux/types";
+import {
+  angleDelta, avoidLabels, casualTransports, clamp, distance, drivingTransports, followZoom,
+  isPoint, mapRequestError, pointOf, readMapCache, searchPlaces, transports, writeMapCache,
+  type Avoid, type Focus, type Place, type Point, type Route, type Transport,
+} from "./mapNavigation";
+import { drawLocation, drawRoutes, installMapLayers, pitch3D, roadPosition, screenPoint, showBuildings, showRouteOverview } from "./mapRenderer";
+import { useMapDirections } from "./useMapDirections";
+import { useMapFeedAppearance } from "./useMapFeedAppearance";
+import { Choice, MapControl, MapLocationOverlays, RoutePanel, Instruction } from "./MapFeedWidgets";
+import "./mapFeed.css";
 
-const webBuildingSourceId = "chatterloop-web-building-tiles";
-const currentLocationLayerId = "gps-circle";
+const initialPoint: Point = [120.9842, 14.5995];
+const focusLabels = { free: "Free Roam", follow: "Follow", auto: "Auto Focus" };
+const focusIcons = { free: "location_searching", follow: "my_location", auto: "center_focus_strong" };
+const focusNext: Record<Focus, Focus> = { auto: "free", free: "follow", follow: "auto" };
+const duration = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450;
+interface Menu {
+  kind: "mode" | "transport" | "options" | "pin" | "info";
+  anchor?: HTMLElement;
+  pin?: Place;
+  point?: { x: number; y: number };
+}
+interface StateShape {
+  authentication: AuthenticationInterface;
+  usersettings: IUserSettings;
+  rawcoordinates: ICoordinatesAnchor | null;
+}
+interface Props { locationError: string; mobileNavigation?: ReactNode }
 
-function placeCurrentLocationBelowBuildings({ target: map }: MapStyleDataEvent) {
-  const layerIds = map.getLayersOrder();
-  const markerIndex = layerIds.indexOf(currentLocationLayerId);
-  if (markerIndex < 1) return;
-
-  const buildingLayer = layerIds.slice(0, markerIndex).find(
-    (id) => map.getLayer(id)?.type === "fill-extrusion",
-  );
-  if (buildingLayer) map.moveLayer(currentLocationLayerId, buildingLayer);
+export default function MapFeed(props: Props) {
+  const auth = useSelector((state: StateShape) => state.authentication);
+  return <MapFeedContent key={auth.user.entity_id} auth={auth} {...props} />;
 }
 
-function MapFeed() {
-  const authentication: AuthenticationInterface = useSelector(
-    (state: any) => state.authentication,
-  );
-
-  const usersettings: IUserSettings = useSelector(
-    (state: any) => state.usersettings,
-  );
-
-  // const activeuserslist = useSelector((state: any) => state.activeuserslist);
-
-  const screensizelistener = useSelector(
-    (state: any) => state.screensizelistener,
-  );
-
-  const isMobileView = useMemo(
-    () => screensizelistener.W < 800,
-    [screensizelistener],
-  );
-
+function MapFeedContent({ auth, locationError, mobileNavigation }: Props & { auth: AuthenticationInterface }) {
   const dispatch = useDispatch();
-
-  // const [coordinates, setcoordinates] = useState<ICoordinatesAnchor[]>([
-  //   {
-  //     referenceID: authentication.user.userID,
-  //     longitude: 120.9842,
-  //     latitude: 14.5995,
-  //     heading: -17.6,
-  //     speed: 0,
-  //     mode: null,
-  //     type: "profile",
-  //   },
-  // ]);
-
-  const coordinates: ICoordinatesAnchor[] = useSelector(
-    (state: any) => state.coordinates,
-  );
-
-  // const [rawCoordinates, setrawCoordinates] = useState<ICoordinatesAnchor>({
-  //   referenceID: authentication.user.userID,
-  //   longitude: 120.9842,
-  //   latitude: 14.5995,
-  //   heading: -17.6,
-  //   speed: 0,
-  //   mode: null,
-  //   type: "profile",
-  // });
-
-  const rawCoordinates: ICoordinatesAnchor = useSelector(
-    (state: any) => state.rawcoordinates,
-  );
-
-  const [followLocation, setFollowLocation] = useState<string | null>(
-    authentication.user.userID,
-  );
-
-  // const [isLocationSharing, setisLocationSharing] = useState<boolean>(false);
-  const isLocationSharing = useMemo(() => {
-    return usersettings.map_feed_access.share_location;
-  }, [usersettings]);
-
-  const setisLocationSharing = (value: boolean) => {
-    const newSettings = {
-      ...usersettings,
-      map_feed_access: {
-        ...usersettings.map_feed_access,
-        share_location: value,
-      },
-    };
-
-    persistSettings(authentication.user.entity_id, newSettings);
-
-    dispatch({
-      type: SET_USER_SETTINGS,
-      payload: { usersettings: newSettings },
-    });
-  };
-
-  const [toggleProfileView, settoggleProfileView] = useState<boolean>(true);
-
-  const [toggleLevel, settoggleLevel] = useState<number>(0);
-
-  // const [toggleSpeed, settoggleSpeed] = useState<boolean>(false);
-  const toggleSpeed = useMemo(
-    () => usersettings.map_feed_access.toggleSpeed,
-    [usersettings],
-  );
-
-  const settoggleSpeed = (value: boolean) => {
-    const newSettings = {
-      ...usersettings,
-      map_feed_access: {
-        ...usersettings.map_feed_access,
-        toggleSpeed: value,
-      },
-    };
-
-    persistSettings(authentication.user.entity_id, newSettings);
-
-    dispatch({
-      type: SET_USER_SETTINGS,
-      payload: { usersettings: newSettings },
-    });
-  };
-
+  const settings = useSelector((state: StateShape) => state.usersettings);
+  const gps = useSelector((state: StateShape) => state.rawcoordinates);
+  const enabled = settings.map_feed_access.enable_location;
+  const location = enabled && gps?.timestamp && gps.referenceID === auth.user.userID && isPoint(pointOf(gps)) ? gps : null;
+  const account = auth.user.entity_id;
+  const nav = useMapDirections(account, location);
+  const { trip, displayedPlace, preview, routes, selected, progress, path } = nav;
   const { theme } = useTheme();
-  const [toggle3Drenders, settoggle3Drenders] = useState<boolean>(false);
-  const appearance = useMapFeedAppearance(theme, toggle3Drenders);
-  const isDarkMode = appearance.theme === "dark";
-  const showDefaultBuildings = toggle3Drenders && !appearance.hasThemeBuildings;
+  const appearance = useMapFeedAppearance(theme, true);
+  const [threeD, setThreeD] = useState(false);
+  const [focus, setFocus] = useState<Focus>("auto");
+  const [paused, setPaused] = useState(false);
+  const [profile, setProfile] = useState(() => readMapCache<boolean>("chatterloop:map-profile") ?? true);
+  const [speed, setSpeed] = useState(settings.map_feed_access.toggleSpeed);
+  const [tabsOpen, setTabsOpen] = useState(true);
+  const [transport, setTransport] = useState<Transport>(trip?.transport ?? (settings.map_feed_access.current_mode === 2 ? "drive" : "walk"));
+  const [avoid, setAvoid] = useState<Avoid[]>(trip?.avoid ?? []);
+  const mode = trip?.transport ?? transport;
+  const driving = drivingTransports.includes(mode);
+  const showSpeed = driving && speed;
+  const inspecting = Boolean(displayedPlace && !trip);
+  const strict = focus === "follow" && enabled && !inspecting;
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [query, setQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [places, setPlaces] = useState<Place[] | null>(null);
+  const [searchError, setSearchError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const searchOpen = searching && query.trim() !== "" && !trip;
+  const [styleRevision, setStyleRevision] = useState(0);
+  const [mapError, setMapError] = useState("");
+  const [, resized] = useState(0);
 
-  const myLocation = useMemo<ICoordinatesAnchor>(() => {
-    if (authentication.user.userID) {
-      const currentCoordinates = coordinates.filter(
-        (flt: ICoordinatesAnchor) =>
-          flt.referenceID === authentication.user.userID,
-      );
+  const root = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLDivElement>(null);
+  const tools = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const tabs = useRef<HTMLDivElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const pinMarker = useRef<HTMLButtonElement>(null);
+  const selfMarker = useRef<HTMLButtonElement>(null);
+  const cards = useRef<HTMLDivElement>(null);
+  const map = useRef<LibreMap | null>(null);
+  const rendered = useRef<Point | null>(null);
+  const animation = useRef(0);
+  const cameraGesture = useRef(false);
+  const pauseUntil = useRef(0);
+  const lastCameraFix = useRef<number>();
+  const appliedStyle = useRef<typeof appearance.mapStyle>();
+  const lastFit = useRef<{ route?: Route; place?: Place }>();
+  const storedPoint = useMemo(() => {
+    const saved = readMapCache<unknown>("chatterloop:map-last-location:" + account);
+    return isPoint(saved) ? saved : initialPoint;
+  }, [account]);
+  const drawnRoutes = useMemo(() => trip ? [trip.route] : routes, [trip, routes]);
+  const traveled = useMemo(() => progress && path ? [...path.points.slice(0, progress.index + 1), progress.point] : undefined, [path, progress]);
+  const live = useRef({ focus, inspecting, enabled, threeD, displayedPlace, profile, showSpeed, trip, appearance, tabsOpen });
+  live.current = { focus, inspecting, enabled, threeD, displayedPlace, profile, showSpeed, trip, appearance, tabsOpen };
 
-      if (currentCoordinates.length > 0) {
-        const finalCoordinates = currentCoordinates[0];
+  function save(update: Partial<IUserSettings["map_feed_access"]>) {
+    const next = { ...settings, map_feed_access: { ...settings.map_feed_access, ...update } };
+    dispatch({ type: SET_USER_SETTINGS, payload: { usersettings: next } });
+    void persistSettings(account, next);
+  }
 
-        return finalCoordinates;
-      }
+  function selectTransport(next: Transport) {
+    if (next === transport || trip) return;
+    const compatible = next === "drive" ? avoid : avoid.filter((item) => item === "ferries");
+    setTransport(next);
+    setAvoid(compatible);
+    nav.setOptions({ transport: next, avoid: compatible });
+    save({ current_mode: drivingTransports.includes(next) ? 2 : 0 });
+  }
 
-      return {
-        referenceID: authentication.user.userID,
-        label: authentication.user.username,
-        longitude: 120.9842,
-        latitude: 14.5995,
-        heading: -17.6,
-        speed: 0,
-        mode: null,
-        type: "profile",
-      };
-    }
+  function selectPlace(place: Place) {
+    setSearching(false);
+    setMenu(null);
+    setQuery(place.dropped ? "" : place.name);
+    nav.selectPlace(place);
+  }
+  const selectPlaceRef = useRef(selectPlace);
+  selectPlaceRef.current = selectPlace;
 
-    return {
-      referenceID: authentication.user.userID,
-      label: authentication.user.username,
-      longitude: 120.9842,
-      latitude: 14.5995,
-      heading: -17.6,
-      speed: 0,
-      mode: null,
-      type: "profile",
+  function updateOverlays() {
+    const renderer = map.current;
+    if (!renderer || !root.current) return;
+    const current = live.current;
+    const { clientWidth: width, clientHeight: height } = root.current;
+    const dock = current.tabsOpen ? tabs.current?.offsetHeight ?? 0 : 0;
+    const sheet = tabs.current && height >= 520 ? panel.current?.offsetHeight ?? 0 : 0;
+    const viewport = { left: 25, right: width - 26, top: Math.min(height * 0.31, (tools.current?.offsetHeight ?? 0) + 35), bottom: height - sheet - dock - 24 };
+    const usable = viewport.bottom > viewport.top;
+    const move = (element: HTMLElement, point: { x: number; y: number }) => {
+      element.style.transform = "translate3d(" + point.x + "px," + point.y + "px,0)";
     };
-  }, [authentication.user.userID, coordinates]);
-
-  const othersLocation = useMemo<ICoordinatesAnchor[]>(() => {
-    if (authentication.user.userID) {
-      const currentCoordinates = coordinates.filter(
-        (flt: ICoordinatesAnchor) =>
-          flt.referenceID !== authentication.user.userID &&
-          flt.type === "profile",
-      );
-
-      if (currentCoordinates.length > 0) {
-        const finalCoordinates = currentCoordinates;
-
-        return finalCoordinates;
+    if (pinMarker.current) {
+      pinMarker.current.hidden = !current.displayedPlace || !usable;
+      if (current.displayedPlace && usable) {
+        const point = screenPoint(renderer, pointOf(current.displayedPlace), viewport);
+        pinMarker.current.dataset.edge = String(!point.onScreen);
+        move(pinMarker.current, point);
       }
-
-      return [];
     }
-
-    return [];
-  }, [authentication.user.userID, coordinates]);
-
-  const toFollowLocation = useMemo<ICoordinatesAnchor | null>(() => {
-    if (followLocation) {
-      const currentCoordinates = coordinates.filter(
-        (flt: ICoordinatesAnchor) => flt.referenceID === followLocation,
-      );
-
-      if (currentCoordinates.length > 0) {
-        const finalCoordinates = currentCoordinates[0];
-
-        return finalCoordinates;
-      }
-
-      return null;
+    const point = rendered.current && screenPoint(renderer, rendered.current, viewport);
+    if (cards.current) {
+      cards.current.hidden = !point?.onScreen || !usable || !current.enabled;
+      if (!cards.current.hidden && point) move(cards.current, point);
     }
+    if (selfMarker.current) {
+      selfMarker.current.hidden = !point || point.onScreen || !usable || !current.enabled;
+      if (!selfMarker.current.hidden && point) move(selfMarker.current, point);
+    }
+  }
 
-    return null;
-  }, [followLocation, coordinates]);
-
-  const mapRef = useRef<any>(null);
-
-  const speedToZoom = (speedKmh: number | null): number => {
-    if (speedKmh === null) return 17; // default walking zoom
-
-    if (speedKmh < 5) return 18; // standing/very slow
-    if (speedKmh < 15) return 17; // walking/jogging
-    if (speedKmh < 40) return 16; // bike/slow car
-    if (speedKmh < 80) return 15; // city driving
-    return 14; // highway
-  };
-
-  // const [currentMode, setcurrentMode] = useState<number>(0);
-  const currentMode = useMemo(
-    () => usersettings.map_feed_access.current_mode,
-    [usersettings],
-  );
-  const setcurrentMode = (value: number) => {
-    const newSettings = {
-      ...usersettings,
-      map_feed_access: {
-        ...usersettings.map_feed_access,
-        current_mode: value,
-      },
-    };
-
-    persistSettings(authentication.user.entity_id, newSettings);
-
-    dispatch({
-      type: SET_USER_SETTINGS,
-      payload: { usersettings: newSettings },
-    });
-  };
-
-  const [searchParams] = useSearchParams();
-  const [isAnchorLoaded, setisAnchorLoaded] = useState<boolean>(false);
+  function openPin(latitude: number, longitude: number, point?: { x: number; y: number }) {
+    const { lat, lng } = new LngLat(longitude, latitude).wrap();
+    if (live.current.trip || !isPoint([lng, lat])) return;
+    const pin = { name: "Dropped pin", address: lat.toFixed(5) + ", " + lng.toFixed(5), latitude: lat, longitude: lng, dropped: true };
+    if (point) { setSearching(false); setMenu({ kind: "pin", pin, point }); }
+    else selectPlaceRef.current(pin);
+  }
 
   useEffect(() => {
-    const query = searchParams.get("anchor");
-
-    if (query) {
-      const fetchToAnchor = coordinates.filter((flt) => flt.label === query);
-      if (fetchToAnchor.length > 0) {
-        if (!isAnchorLoaded) {
-          setFollowLocation(fetchToAnchor[0].referenceID);
-          setisAnchorLoaded(true);
+    if (!appearance.ready || !canvas.current) return;
+    let hold = 0;
+    type Tap = { x: number; y: number; time: number };
+    let start: Tap | null = null;
+    let lastTap: Tap | null = null;
+    try {
+      const renderer = new LibreMap({
+        container: canvas.current, style: live.current.appearance.mapStyle, center: storedPoint,
+        zoom: 16, maxPitch: 0, attributionControl: false, renderWorldCopies: false,
+      });
+      map.current = renderer;
+      appliedStyle.current = live.current.appearance.mapStyle;
+      renderer.on("style.load", () => {
+        const style = live.current.appearance;
+        installMapLayers(renderer, style.theme === "dark", style.hasThemeBuildings);
+        setStyleRevision((version) => version + 1);
+        setMapError("");
+      });
+      renderer.on("error", () => {
+        if (!renderer.getStyle()?.layers?.length) setMapError("Couldn’t load the map.");
+      });
+      renderer.on("move", updateOverlays);
+      renderer.on("resize", updateOverlays);
+      renderer.on("movestart", (event) => {
+        const state = live.current;
+        if (!event.originalEvent || state.focus !== "auto" || !state.enabled || state.inspecting) return;
+        cameraGesture.current = true;
+        pauseUntil.current = Infinity;
+        setPaused(true);
+      });
+      renderer.on("moveend", () => {
+        if (!cameraGesture.current) return;
+        cameraGesture.current = false;
+        pauseUntil.current = performance.now() + 5000;
+      });
+      renderer.on("contextmenu", ({ originalEvent, lngLat, point }) => {
+        originalEvent.preventDefault();
+        if (originalEvent.button === 2) openPin(lngLat.lat, lngLat.lng, point);
+      });
+      renderer.on("click", () => { setSearching(false); setMenu(null); });
+      renderer.on("touchstart", (event) => {
+        window.clearTimeout(hold);
+        if (event.points.length !== 1) { lastTap = null; start = null; return; }
+        const point = { x: event.point.x, y: event.point.y, time: performance.now() };
+        start = point;
+        if (lastTap && point.time - lastTap.time < 325 && Math.hypot(point.x - lastTap.x, point.y - lastTap.y) < 26) {
+          hold = window.setTimeout(() => {
+            openPin(event.lngLat.lat, event.lngLat.lng);
+            start = null;
+          }, 435);
         }
-        // setFollowLocation(query);
-      }
-    }
-  }, [searchParams, othersLocation, isAnchorLoaded]);
-
-  // useEffect(() => {
-  //   if (isLocationSharing) {
-  //     const toShareCoordinates = myLocation;
-  //     if (toShareCoordinates) {
-  //       toShareCoordinates.mode = {
-  //         currentMode,
-  //         ifSpeedShown: toggleSpeed,
-  //       };
-
-  //       const filteredActiveContacts = activeuserslist
-  //         .filter((flt: any) => flt.sessionStatus)
-  //         .map((item: any) => item._id);
-
-  //       const payload = {
-  //         coordinates: toShareCoordinates,
-  //         receivers: filteredActiveContacts,
-  //       };
-
-  //       if (filteredActiveContacts.length > 0) {
-  //         BroadcastCoordinatesRequest(payload).catch((err) => {
-  //           console.log(err);
-  //         });
-  //       }
-  //     }
-  //   }
-  // }, [
-  //   isLocationSharing,
-  //   myLocation,
-  //   currentMode,
-  //   toggleSpeed,
-  //   activeuserslist,
-  // ]);
-
-  const setSettingsAndPersist = (newSettings: IUserSettings) => {
-    if (authentication.user.userID) {
-      dispatch({
-        type: SET_USER_SETTINGS,
-        payload: { usersettings: newSettings },
+        lastTap = null;
       });
-      persistSettings(authentication.user.entity_id, newSettings);
-    }
-  };
-
-  useEffect(() => {
-    setSettingsAndPersist({
-      ...usersettings,
-      map_feed_access: {
-        ...usersettings.map_feed_access,
-        enable_location: true,
-      },
-    });
-  }, []);
-
-  const getRoadsAround = () => {
-    if (!mapRef.current) return [];
-
-    const delta = 0.0009;
-    const bounds = {
-      minLng: rawCoordinates.longitude - delta,
-      minLat: rawCoordinates.latitude - delta,
-      maxLng: rawCoordinates.longitude + delta,
-      maxLat: rawCoordinates.latitude + delta,
+      renderer.on("touchmove", (event) => {
+        if (start && (event.points.length !== 1 || Math.hypot(start.x - event.point.x, start.y - event.point.y) > 9)) {
+          window.clearTimeout(hold);
+          start = null;
+        }
+      });
+      renderer.on("touchend", () => {
+        window.clearTimeout(hold);
+        if (start && performance.now() - start.time < 220) lastTap = { ...start, time: performance.now() };
+        start = null;
+      });
+      renderer.on("touchcancel", () => { window.clearTimeout(hold); start = null; lastTap = null; });
+    } catch { setMapError("This browser couldn’t open the map."); }
+    return () => {
+      window.clearTimeout(hold);
+      cancelAnimationFrame(animation.current);
+      map.current?.remove();
+      map.current = null;
     };
-
-    // Convert to screen pixels
-    const map = mapRef.current;
-    const sw = map.project([bounds.minLng, bounds.minLat]);
-    const ne = map.project([bounds.maxLng, bounds.maxLat]);
-
-    const bbox = [
-      [sw.x, sw.y],
-      [ne.x, ne.y],
-    ];
-
-    const features = map.queryRenderedFeatures(bbox);
-    // console.log("Raw features:", features); // Check this!
-
-    const roadLineStrings = features
-      .filter(
-        (f: any) =>
-          f.layer.type === "line" ||
-          (f.properties?.class &&
-            [
-              "primary",
-              "secondary",
-              "tertiary",
-              "residential",
-              "service",
-              "track",
-              "unclassified",
-              "living_street",
-              "pedestrian",
-              "path",
-              "living_street",
-              "minor",
-              "transit",
-            ].includes(f.properties.class)) ||
-          f.layer.id?.includes("road") ||
-          f.layer.id?.includes("highway"),
-      )
-      .slice(0, 30) // Limit processing
-      .map((f: any) => ({
-        type: "Feature",
-        properties: f.properties,
-        geometry: {
-          type: "LineString",
-          coordinates: f.geometry.coordinates[0] || f.geometry.coordinates,
-        },
-      }));
-
-    // console.log("LineStrings:", roadLineStrings);
-    return roadLineStrings;
-  };
-
-  const projectToLineSegment = (
-    point: Point | number[],
-    a: number[],
-    b: number[],
-  ): Point => {
-    const px = "x" in point ? point.x : point[0];
-    const py = "y" in point ? point.y : point[1];
-    const ax = a[0],
-      ay = a[1];
-    const bx = b[0],
-      by = b[1];
-    const dx = bx - ax;
-    const dy = by - ay;
-    const lenSq = dx * dx + dy * dy;
-    let t = ((px - ax) * dx + (py - ay) * dy) / lenSq;
-    t = Math.max(0, Math.min(1, t));
-    return { x: ax + t * dx, y: ay + t * dy };
-  };
+  // MapLibre listeners use refs for current state and coordinates.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appearance.ready, storedPoint]);
 
   useEffect(() => {
-    if (currentMode === 2) {
-      const roads = getRoadsAround();
-
-      if (roads.length > 0) {
-        const gpsPoint = {
-          x: rawCoordinates.longitude,
-          y: rawCoordinates.latitude,
-        };
-
-        let snappedLng = rawCoordinates.longitude;
-        let snappedLat = rawCoordinates.latitude;
-        let minDistance = Infinity;
-
-        roads.forEach((road: any) => {
-          road.geometry.coordinates.forEach((coord: any, i: any) => {
-            if (i < road.geometry.coordinates.length - 1) {
-              const nextCoord = road.geometry.coordinates[i + 1];
-              const closest = projectToLineSegment(gpsPoint, coord, nextCoord);
-              const dist = distance2D(gpsPoint, closest);
-              if (dist < minDistance && dist < 0.00018) {
-                // ~20m
-                minDistance = dist;
-                snappedLng = closest.x;
-                snappedLat = closest.y;
-              }
-            }
-          });
-        });
-
-        dispatch({
-          type: SET_COORDINATES,
-          payload: {
-            coordinates: {
-              referenceID: authentication.user.userID,
-              label: authentication.user.username,
-              longitude: snappedLng,
-              latitude: snappedLat,
-              heading: rawCoordinates.heading,
-              speed: rawCoordinates.speed ?? 0,
-              mode: null,
-              type: "profile",
-            },
-          },
-        });
-        return;
-      }
-    } else {
-      dispatch({
-        type: SET_COORDINATES,
-        payload: {
-          coordinates: {
-            referenceID: authentication.user.userID,
-            label: authentication.user.username,
-            longitude: rawCoordinates.longitude,
-            latitude: rawCoordinates.latitude,
-            heading: rawCoordinates.heading,
-            speed: rawCoordinates.speed ?? 0,
-            mode: null,
-            type: "profile",
-          },
-        },
-      });
+    if (map.current && appliedStyle.current !== appearance.mapStyle) {
+      appliedStyle.current = appearance.mapStyle;
+      map.current.setStyle(appearance.mapStyle, { diff: false });
     }
-  }, [rawCoordinates, currentMode]);
+  }, [appearance.mapStyle]);
 
   useEffect(() => {
-    if (!mapRef.current || !toFollowLocation) return;
+    if (map.current && styleRevision && map.current.getStyle()?.layers) {
+      showBuildings(map.current, threeD, Boolean(trip) && appearance.buildingTransparency);
+    }
+  }, [threeD, trip, styleRevision, appearance.buildingTransparency]);
 
-    mapRef.current.flyTo({
-      center: [toFollowLocation.longitude, toFollowLocation.latitude],
-      zoom: speedToZoom(toFollowLocation.speed) ?? 10,
-      pitch: 60,
-      bearing: toFollowLocation.heading ? toFollowLocation.heading * 1 : -17.6,
-      duration: 800,
-      padding: {
-        left:
-          toggleSpeed ||
-          (followLocation !== authentication.user.userID &&
-            followLocation !== null)
-            ? 80
-            : 0,
-        right:
-          toggleProfileView ||
-          (followLocation !== authentication.user.userID &&
-            followLocation !== null)
-            ? 200
-            : 0, // ✅ Marker LEFT side of screen
-        // top: 80,
-        // bottom: 250,
-      },
+  useEffect(() => {
+    if (map.current) drawRoutes(map.current, drawnRoutes, trip ? 0 : selected, traveled);
+  }, [drawnRoutes, selected, styleRevision, traveled, trip]);
+
+  useEffect(() => {
+    const renderer = map.current;
+    if (!renderer) return;
+    for (const name of ["dragPan", "dragRotate", "scrollZoom", "doubleClickZoom", "touchZoomRotate", "boxZoom", "keyboard"] as const) {
+      if (strict) renderer[name].disable();
+      else renderer[name].enable();
+    }
+    if (strict || !threeD) renderer.touchPitch.disable();
+    else renderer.touchPitch.enable();
+  }, [strict, threeD, styleRevision]);
+
+  function followPadding() {
+    const width = root.current?.clientWidth ?? 400;
+    const height = root.current?.clientHeight ?? 800;
+    const dock = tabsOpen ? tabs.current?.offsetHeight ?? 0 : 0;
+    const guidance = tabs.current && height >= 520 && trip ? panel.current?.offsetHeight ?? 0 : 0;
+    return {
+      left: Math.min(showSpeed ? 124 : 20, width * 0.3),
+      right: Math.min(profile ? (width < 800 ? 167 : 218) : 20, width * 0.52),
+      top: showSpeed ? 55 : 12,
+      bottom: Math.min((profile ? 119 : 16) + dock + guidance, height * 0.55),
+    };
+  }
+
+  useEffect(() => {
+    const renderer = map.current;
+    if (!renderer || !styleRevision) return;
+    if (!location) {
+      rendered.current = null;
+      drawLocation(renderer, null);
+      updateOverlays();
+      return;
+    }
+    const raw = pointOf(location);
+    const end = trip ? progress?.snapped ?? raw : driving ? roadPosition(renderer, raw, location.accuracy ?? 0) : raw;
+    const start = rendered.current ?? end;
+    const freshFix = lastCameraFix.current !== location.timestamp;
+    lastCameraFix.current = location.timestamp;
+    const mayResume = focus === "auto" && !cameraGesture.current &&
+      (!pauseUntil.current || (freshFix && performance.now() >= pauseUntil.current));
+    if (mayResume && pauseUntil.current) { pauseUntil.current = 0; setPaused(false); }
+    const following = !inspecting && (focus === "follow" || mayResume);
+    const fromBearing = renderer.getBearing();
+    const heading = location.heading != null && Number.isFinite(location.heading) ? location.heading : fromBearing;
+    const fromZoom = renderer.getZoom();
+    const fromPitch = renderer.getPitch();
+    const fromCenter: Point = renderer.getCenter().toArray();
+    const zoom = followZoom(location.speed);
+    const tilt = threeD ? pitch3D : 0;
+    const identical = distance(fromCenter, start) < 12;
+    const started = performance.now();
+    const ms = duration();
+    if (following) renderer.stop();
+    function frame(now: number) {
+      if (!renderer) return;
+      const t = ms ? clamp((now - started) / ms, 0, 1) : 1;
+      const amount = 1 - (1 - t) ** 3;
+      const point: Point = [
+        start[0] + angleDelta(start[0], end[0]) * amount,
+        start[1] + (end[1] - start[1]) * amount,
+      ];
+      rendered.current = point;
+      drawLocation(renderer, point);
+      if (following && !cameraGesture.current && (focus !== "auto" || pauseUntil.current === 0)) {
+        const center: Point = identical ? point : [
+          fromCenter[0] + angleDelta(fromCenter[0], point[0]) * amount,
+          fromCenter[1] + (point[1] - fromCenter[1]) * amount,
+        ];
+        renderer.jumpTo({
+          center, zoom: fromZoom + (zoom - fromZoom) * amount,
+          bearing: fromBearing + angleDelta(fromBearing, heading) * amount,
+          pitch: fromPitch + (tilt - fromPitch) * amount, padding: followPadding(),
+        });
+        if (!threeD && t === 1 && renderer.getMaxPitch()) renderer.setMaxPitch(0);
+      } else updateOverlays();
+      if (t < 1) animation.current = requestAnimationFrame(frame);
+    }
+    animation.current = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(animation.current);
+  // GPS fixes animate the marker and followed camera together.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location, focus, inspecting, threeD, driving, styleRevision, trip, progress?.snapped, profile, showSpeed, tabsOpen]);
+
+  function framing(route: boolean) {
+    const width = root.current?.clientWidth ?? 400;
+    const height = root.current?.clientHeight ?? 800;
+    const dock = tabsOpen ? tabs.current?.offsetHeight ?? 0 : 0;
+    const sideSheet = !mobileNavigation || height < 520;
+    return {
+      left: Math.min(sideSheet && route ? (panel.current?.offsetWidth ?? 0) + 25 : 28, width * 0.53),
+      right: Math.min((controls.current?.offsetWidth ?? 40) + 21, width * 0.22),
+      top: Math.min((tools.current?.offsetHeight ?? 42) + 24, height * 0.31),
+      bottom: Math.min(dock + (sideSheet ? 0 : panel.current?.offsetHeight ?? 0) + 24, height * 0.44),
+    };
+  }
+
+  function fit(route: Route) {
+    if (map.current) showRouteOverview(map.current, route, threeD ? pitch3D : 0, framing(true), duration());
+  }
+
+  function focusDestination() {
+    if (!displayedPlace || !map.current) return;
+    if (trip && focus === "follow") setFocus("free");
+    else if (trip && focus === "auto") {
+      pauseUntil.current = performance.now() + 5000;
+      setPaused(true);
+    }
+    map.current.easeTo({ center: pointOf(displayedPlace), zoom: 16, pitch: threeD ? pitch3D : 0, padding: framing(false), duration: duration() });
+  }
+
+  useEffect(() => {
+    if (!map.current || !styleRevision || trip) return;
+    const route = preview ? routes[selected] : undefined;
+    if (route && lastFit.current?.route !== route) {
+      lastFit.current = { route, place: displayedPlace ?? undefined };
+      fit(route);
+    } else if (!route && displayedPlace && lastFit.current?.place !== displayedPlace) {
+      lastFit.current = { place: displayedPlace };
+      focusDestination();
+    } else if (!displayedPlace) lastFit.current = undefined;
+  // User-selected destinations and routes take precedence over camera tracking.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [displayedPlace, preview, routes, selected, styleRevision, trip]);
+
+  function toggle3D() {
+    const renderer = map.current;
+    if (!renderer) return;
+    const next = !threeD;
+    if (next) renderer.setMaxPitch(pitch3D);
+    const cameraFollows = location && !inspecting && (focus === "follow" || focus === "auto" && !paused);
+    if (!cameraFollows) {
+      renderer.stop();
+      live.current.threeD = next;
+      if (!next && duration()) renderer.once("moveend", () => {
+        if (!live.current.threeD) renderer.setMaxPitch(0);
+      });
+      renderer.easeTo({ pitch: next ? pitch3D : 0, duration: duration() });
+      if (!next && !duration()) renderer.setMaxPitch(0);
+    }
+    setThreeD(next);
+  }
+
+  function resetFocus() {
+    pauseUntil.current = 0;
+    cameraGesture.current = false;
+    setPaused(false);
+  }
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      searchPlaces(query.trim(), controller.signal).then((results) => {
+        if (!controller.signal.aborted) setPlaces(results);
+      }).catch((error: unknown) => {
+        if (!controller.signal.aborted) setSearchError(mapRequestError(error, "Couldn’t search for places."));
+      });
+    }, 350);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [searchOpen, query, attempt]);
+
+  useEffect(() => {
+    if (!searchOpen && !menu) return;
+    function outside(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node) || popup.current?.contains(target) || menu?.anchor?.contains(target)) return;
+      if (searchOpen && search.current?.parentElement?.contains(target)) return;
+      setSearching(false);
+      setMenu(null);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") { setSearching(false); setMenu(null); }
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [menu, searchOpen]);
+
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() => {
+      if (root.current) {
+        root.current.style.setProperty("--mf-panel", (panel.current?.offsetHeight ?? 0) + "px");
+        root.current.style.setProperty("--mf-tabs", (tabsOpen ? tabs.current?.offsetHeight ?? 0 : 0) + "px");
+      }
+      updateOverlays();
+      resized((value) => value + 1);
     });
-  }, [
-    authentication.user.userID,
-    coordinates,
-    followLocation,
-    toFollowLocation,
-    toggleProfileView,
-    toggleSpeed,
-  ]);
+    if (root.current) observer.observe(root.current);
+    if (panel.current) observer.observe(panel.current);
+    if (tabs.current) observer.observe(tabs.current);
+    const viewport = window.visualViewport;
+    const reposition = () => resized((value) => value + 1);
+    viewport?.addEventListener("resize", reposition);
+    return () => {
+      observer.disconnect();
+      viewport?.removeEventListener("resize", reposition);
+    };
+  // Observe the sheet only while it is part of the displayed layout.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchOpen, Boolean(displayedPlace), Boolean(trip), mobileNavigation, tabsOpen]);
 
-  const toggleLevelHeight = ["80px", "40%", "calc(100% - 100px)"];
-
-  const generalToggleOptions = [
-    {
-      label: <span className="tw-text-[12px] tw-font-Inter">3D Visuals</span>,
-      icon: (
-        <HiOutlineSquare3Stack3D
-          size={50}
-          style={{ color: toggle3Drenders ? "var(--green)" : "var(--text-2)" }}
-        />
-      ),
-      click: () => {
-        settoggle3Drenders((prev) => !prev);
-      },
-    },
-    {
-      label: (
-        <span className="tw-text-[12px] tw-font-Inter">Share Location</span>
-      ),
-      icon: (
-        <MdShareLocation
-          size={50}
-          style={{
-            color: isLocationSharing ? "var(--green)" : "var(--text-2)",
-          }}
-        />
-      ),
-      click: () => {
-        setisLocationSharing(!usersettings.map_feed_access.share_location);
-      },
-    },
-  ];
-
-  const toggleSwitchOptions = [
-    {
-      icon: <FaWalking size={12} />,
-      label: "Casual",
-      lottie: (
-        <div className="tw-w-[30px]">
-          <DotLottieReact
-            // src={mp.animated_preview!}
-            data={WalkingLottie}
-            className="cl-toggle-lottie"
-            loop
-            autoplay
-            width={30}
-            height={27}
-            style={{
-              width: "auto",
-              height: "100%",
-              marginRight: "-5px",
-            }}
-            renderConfig={{
-              devicePixelRatio: 2,
-              autoResize: true,
-            }}
-            useFrameInterpolation
-          />
-        </div>
-      ),
-      items: [...generalToggleOptions],
-    },
-    {
-      icon: <MdCardTravel size={13} style={{ marginBottom: "-2px" }} />,
-      label: "Travel",
-      lottie: (
-        <div className="tw-w-[30px]">
-          <DotLottieReact
-            // src={mp.animated_preview!}
-            data={SuitCaseLottie}
-            className="cl-toggle-lottie"
-            loop
-            autoplay
-            width={20}
-            height={15}
-            style={{
-              width: "auto",
-              height: "100%",
-            }}
-            renderConfig={{
-              devicePixelRatio: 2,
-              autoResize: true,
-            }}
-            useFrameInterpolation
-          />
-        </div>
-      ),
-      items: [...generalToggleOptions],
-    },
-    {
-      icon: <GiCarWheel size={14} style={{ marginBottom: "-2px" }} />,
-      label: "Driving",
-      lottie: (
-        <div className="tw-w-[30px]">
-          <motion.div
-            animate={{
-              rotate: 360,
-            }}
-            transition={{
-              duration: 1,
-              repeat: Infinity,
-            }}
-            className="tw-w-[30px] tw-h-[30px] tw-flex tw-items-center tw-justify-center tw-rounded-full"
-          >
-            <GiCarWheel size={25} />
-          </motion.div>
-        </div>
-      ),
-      items: [
-        ...generalToggleOptions,
-        {
-          label: <span className="tw-text-[12px] tw-font-Inter">Speed</span>,
-          icon: (
-            <SlSpeedometer
-              size={50}
-              style={{ color: toggleSpeed ? "var(--green)" : "var(--text-2)" }}
-            />
-          ),
-          click: () => {
-            settoggleSpeed(!toggleSpeed);
-          },
-        },
-      ],
-    },
-  ];
-
-  const { isSupported, released, request, release } = useWakeLock({
-    onRequest: () => {},
-    onError: () => {},
-    onRelease: () => {},
+  useLayoutEffect(() => {
+    if (!popup.current || !root.current) return;
+    const pop = popup.current;
+    const bounds = root.current.getBoundingClientRect();
+    const gap = 12;
+    if (searchOpen && tools.current) {
+      const rect = tools.current.getBoundingClientRect();
+      const beside = !mobileNavigation && bounds.right - rect.right >= 260;
+      const top = beside ? rect.top : rect.bottom + 8;
+      const visibleBottom = window.visualViewport
+        ? window.visualViewport.height + window.visualViewport.offsetTop : bounds.bottom;
+      const width = beside ? bounds.right - rect.right - 80 : bounds.width - gap * 2;
+      pop.style.width = Math.min(350, width) + "px";
+      pop.style.left = (beside ? rect.right - bounds.left + gap : rect.left - bounds.left) + "px";
+      pop.style.top = top - bounds.top + "px";
+      pop.style.maxHeight = Math.max(0, Math.min(390, visibleBottom - top - gap)) + "px";
+      return;
+    }
+    pop.style.width = "";
+    pop.style.maxHeight = "";
+    if (!menu) return;
+    const rect = menu.anchor?.getBoundingClientRect();
+    let left = menu.point?.x ?? (rect ? (menu.kind === "mode" || menu.kind === "info" ? rect.left : rect.right - pop.offsetWidth) - bounds.left : gap);
+    let top = menu.point?.y ?? (rect ? (menu.kind === "options" || menu.kind === "info" ? rect.top - pop.offsetHeight - 6 : rect.bottom + 6) - bounds.top : gap);
+    if (menu.kind === "options" && rect && top < gap && panel.current) {
+      const panelEdge = panel.current.getBoundingClientRect().right - bounds.left;
+      if (panelEdge + pop.offsetWidth + gap * 2 < bounds.width) {
+        left = panelEdge + gap;
+        top = rect.top - bounds.top;
+      }
+    }
+    pop.style.left = clamp(left, gap, Math.max(gap, bounds.width - pop.offsetWidth - gap)) + "px";
+    pop.style.top = clamp(top, gap, Math.max(gap, bounds.height - pop.offsetHeight - gap)) + "px";
   });
 
   useEffect(() => {
-    if (isSupported) {
-      request();
+    if (!("wakeLock" in navigator)) return;
+    let active = true;
+    let pending = false;
+    let lock: WakeLockSentinel | undefined;
+    async function acquire() {
+      if (document.hidden || pending || (lock && !lock.released)) return;
+      pending = true;
+      try {
+        const next = await navigator.wakeLock.request("screen");
+        if (active) lock = next;
+        else await next.release();
+      } catch { /* The browser can decline to keep the display awake. */ }
+      finally { pending = false; }
     }
-
+    void acquire();
+    document.addEventListener("visibilitychange", acquire);
     return () => {
-      if (!released) {
-        release();
-      }
+      active = false;
+      document.removeEventListener("visibilitychange", acquire);
+      void lock?.release().catch(() => undefined);
     };
-  }, [isSupported, request, release]);
+  }, []);
 
-  const handleClick = useCallback(
-    (event: any) => {
-      request();
-      const coordinatesCircle = coordinates
-        .filter((flt) => flt.referenceID !== authentication.user.userID)
-        .map((mp) => `gps-circle-${mp.referenceID}`);
-      const features = mapRef.current.queryRenderedFeatures(event.point, {
-        layers: [currentLocationLayerId, ...coordinatesCircle],
-      });
-
-      if (features.length > 0) {
-        const clickedMp = features[0].properties; // Access mp.referenceID, etc.
-        if (clickedMp) {
-          if (followLocation === clickedMp.referenceID) {
-            setFollowLocation(null);
-            if (!mapRef.current) return;
-
-            mapRef.current.flyTo({
-              duration: 800,
-              padding: {
-                left: 0,
-                right: 0, // ✅ Marker LEFT side of screen
-                // top: 80,
-                // bottom: 250,
-              },
-            });
-          } else {
-            setFollowLocation(clickedMp.referenceID);
-          }
-        }
-      }
-    },
-    [authentication.user.userID, coordinates, followLocation],
-  );
-
-  const [UsersInMap, setUsersInMap] = useState<ProfileUserInfoInterface[]>([]);
-
-  const GetProfileInfoProcess = (userID: string) => {
-    GetProfileInfo({
-      userID: userID,
-    })
-      .then((response) => {
-        const existingUserInfo = UsersInMap.filter(
-          (flt) => flt.userID === response.data.data.userID,
-        ).length;
-        if (existingUserInfo === 0) {
-          setUsersInMap((prev) => [...prev, response.data.data]);
-        }
-      })
-      .catch((err) => {
-        console.log(err);
-      });
-  };
-
-  useEffect(() => {
-    const toGetUsersInMap = othersLocation.map((mp) => mp.label);
-
-    toGetUsersInMap.forEach((username) => {
-      if (UsersInMap.findIndex((usr) => usr.userID === username) === -1) {
-        GetProfileInfoProcess(username);
-      }
-    });
-  }, [UsersInMap, othersLocation]);
-
-  if (!appearance.ready) {
-    return <div className="tw-absolute tw-inset-0 tw-bg-[var(--bg)]" aria-busy="true" />;
+  function openMenu(kind: Menu["kind"], anchor: HTMLElement) {
+    setSearching(false);
+    setMenu((previous) => previous?.kind === kind ? null : { kind, anchor });
   }
+  const locationStatus = locationError || (enabled && !location ? "Finding your location…" : "");
+  const displayStatus = mapError || nav.notice || locationStatus;
+  const availableAvoid: Avoid[] = mode === "drive" ? ["tolls", "ferries", "highways"] : ["ferries"];
 
-  const map = (
-    <Map
-      ref={mapRef}
-      initialViewState={{
-        longitude: toFollowLocation?.longitude ?? 120.9842,
-        latitude: toFollowLocation?.latitude ?? 14.5995,
-        zoom: 17,
-        pitch: 45,
-        bearing: toFollowLocation?.heading
-          ? toFollowLocation.heading * 1
-          : -17.6,
-      }}
-      canvasContextAttributes={{ antialias: true }}
-      scrollZoom={!followLocation}
-      dragRotate={!followLocation}
-      dragPan={!followLocation}
-      doubleClickZoom={!followLocation}
-      touchPitch={!followLocation}
-      touchZoomRotate={!followLocation}
-      style={{
-        width: "100%",
-        height: "100%",
-        position: "absolute",
-        overflowY: "hidden",
-      }}
-      mapStyle={appearance.mapStyle}
-      onStyleData={placeCurrentLocationBelowBuildings}
-      onClick={handleClick}
-    >
-      {toggleProfileView && (
-        <ProfilePopup coordinates={myLocation!} user={authentication.user} />
-      )}
-
-      {toggleSpeed && currentMode === 2 && (
-        <SpeedPopup coordinates={myLocation!} maxSpeed={200} theme={appearance.theme} />
-      )}
-
-      {othersLocation.map((mp: ICoordinatesAnchor, i: number) => {
-        const userInfo = UsersInMap.find((usr) => usr.id === mp.referenceID);
-        if (userInfo) {
-          return (
-            <Fragment key={i}>
-              {followLocation === mp.referenceID &&
-                mp.mode.currentMode === 2 &&
-                mp.mode.ifSpeedShown && (
-                  <SpeedPopup coordinates={mp} maxSpeed={200} theme={appearance.theme} />
-                )}
-              {followLocation === mp.referenceID && (
-                <ProfilePopup
-                  coordinates={mp}
-                  user={{
-                    ...userInfo,
-                    username: userInfo.userID,
-                    fullName: userInfo.fullname,
-                  }}
-                />
-              )}
-              <Source
-                id={`gps-marker-${mp.referenceID}`}
-                type="geojson"
-                data={{
-                  type: "Feature",
-                  geometry: {
-                    type: "Point",
-                    coordinates: [mp.longitude, mp.latitude],
-                  },
-                  properties: { referenceID: mp.referenceID },
-                }}
-              >
-                <Layer
-                  id={`gps-circle-${mp.referenceID}`}
-                  type="circle"
-                  paint={{
-                    "circle-radius": 8,
-                    "circle-color":
-                      followLocation === mp.referenceID ? "#2b35af" : "#727adc",
-                    "circle-stroke-color": isDarkMode ? "#0b0e14" : "#ffffff",
-                    "circle-stroke-width": 2,
-                    "circle-opacity": 0.9,
-                  }}
-                />
-              </Source>
-            </Fragment>
-          );
-        }
-      })}
-
-      <Source
-        id="gps-marker"
-        type="geojson"
-        data={{
-          type: "Feature",
-          geometry: {
-            type: "Point",
-            coordinates: [myLocation!.longitude, myLocation!.latitude],
-          },
-          properties: null,
-        }}
-      >
-        <Layer
-          id={currentLocationLayerId}
-          type="circle"
-          paint={{
-            "circle-radius": 8,
-            "circle-color":
-              followLocation === authentication.user.userID
-                ? "#20bd7c" /* --green */
-                : "#e69500" /* --gold */,
-            "circle-stroke-color": isDarkMode ? "#0b0e14" : "#ffffff",
-            "circle-stroke-width": 2,
-            "circle-opacity": 0.9,
-          }}
-        />
-      </Source>
-
-      {showDefaultBuildings && (
-        <>
-          <Source
-            id={webBuildingSourceId}
-            type="vector"
-            url={mapFeedBuildingTiles}
-          />
-          <Layer
-            id="chatterloop-web-3d-buildings"
-            source={webBuildingSourceId}
-            source-layer="building"
-            type="fill-extrusion"
-            minzoom={15}
-            paint={{
-              "fill-extrusion-color": isDarkMode
-                ? [
-                    "interpolate",
-                    ["linear"],
-                    ["get", "render_height"],
-                    0,
-                    "gray",
-                    200,
-                    "#4d4d4d",
-                    400,
-                    "lightblue",
-                  ]
-                : [
-                    "interpolate",
-                    ["linear"],
-                    ["get", "render_height"],
-                    0,
-                    "#f8f4f0",
-                    100,
-                    "#e0d7c8",
-                    300,
-                    "#b8a896",
-                  ],
-              "fill-extrusion-height": [
-                "interpolate",
-                ["linear"],
-                ["zoom"],
-                15,
-                0,
-                16,
-                ["get", "render_height"],
-              ],
-              "fill-extrusion-base": ["get", "render_min_height"],
-            }}
-          />
-        </>
-      )}
-
-      {showDefaultBuildings && <Layer
-        id="chatterloop-web-place-labels"
-        source={webBuildingSourceId}
-        source-layer="place"
-        type="symbol"
-        minzoom={12}
-        layout={{
-          "text-field": [
-            "coalesce",
-            ["get", "name:en"],
-            ["get", "name:fil"],
-            ["get", "name"],
-          ],
-          "text-size": ["interpolate", ["linear"], ["zoom"], 12, 10, 18, 16],
-          "text-anchor": "center",
-        }}
-        paint={{
-          "text-color": isDarkMode ? "#ffffff" : "#14161a",
-          "text-halo-color": isDarkMode ? "#000000" : "#ffffff",
-          "text-halo-width": 2,
-        }}
-      />}
-      {!isMobileView ? (
-        <motion.div
-          initial={{
-            width: "300px",
-            height: "40px",
-          }}
-          animate={{
-            width: toggleLevel > 0 ? "340px" : "300px",
-            height: toggleLevelHeight[toggleLevel],
-          }}
-          style={{ boxShadow: "var(--shadow-lg)" }}
-          className="tw-bg-[var(--surface)] tw-text-[var(--text)] tw-border tw-border-solid tw-border-[var(--border)] tw-absolute tw-bottom-0 tw-z-[10] tw-rounded-xl tw-flex tw-flex-col tw-mb-[15px] tw-ml-[15px]"
-        >
-          <div className="tw-w-full tw-bg-transparent tw-flex tw-gap-[5px] tw-justify-center tw--mt-[20px]">
-            <button
-              onClick={() => {
-                if (toggleLevel === 0) {
-                  settoggleLevel(1);
-                  return;
-                }
-
-                settoggleLevel(0);
-              }}
-              style={{ boxShadow: "var(--shadow-md)" }}
-              className="tw-border-none tw-bg-[var(--surface)] tw-text-[var(--text)] tw-p-[15px] tw-rounded-full"
-            >
-              {toggleLevel === 0 ? (
-                <FaAngleUp size={15} />
-              ) : (
-                <FaAngleDown size={15} />
-              )}
-            </button>
-            {toggleLevel === 1 && (
-              <motion.button
-                initial={{
-                  scale: 0,
-                }}
-                animate={{
-                  scale: toggleLevel === 1 ? 1 : 0,
-                }}
-                onClick={() => {
-                  settoggleLevel(2);
-                }}
-                style={{ boxShadow: "var(--shadow-md)" }}
-                className="tw-border-none tw-bg-[var(--surface)] tw-text-[var(--text)] tw-p-[15px] tw-rounded-full"
-              >
-                <FaAnglesUp size={15} />
-              </motion.button>
-            )}
-          </div>
-          <div className="tw-w-full tw-flex tw-flex-col">
-            {toggleLevel > 0 && (
-              <DynamicToggleSwitch
-                list={toggleSwitchOptions}
-                mode={currentMode}
-                setMode={(mode: number) => {
-                  setcurrentMode(mode);
-                }}
-              />
-            )}
-            <motion.div
-              initial={{
-                marginTop: "-10px",
-                backgroundColor: "transparent",
-                width: "calc(100% - 20px)",
-                marginRight: "0px",
-                marginLeft: "0px",
-              }}
-              animate={{
-                marginTop: toggleLevel > 0 ? "35px" : "-10px",
-                backgroundColor:
-                  toggleLevel > 0 ? "var(--surface-2)" : "transparent",
-                width:
-                  toggleLevel > 0 ? "calc(100% - 20px)" : "calc(100% - 0px)",
-                marginRight: toggleLevel > 0 ? "10px" : "0px",
-                marginLeft: toggleLevel > 0 ? "10px" : "0px",
-              }}
-              className="tw-p-[10px] tw-mb-[10px] tw-flex tw-justify-center tw-rounded-xl"
-            >
-              <motion.div
-                initial={{ justifyItems: "left", gap: "5px" }}
-                animate={{
-                  justifyContent: "left",
-                  gap: toggleLevel > 0 ? "7px" : "5px",
-                }}
-                className="tw-w-full tw-bg-transparent tw-flex"
-              >
-                <div className="tw-flex tw-gap-[5px] tw-items-center">
-                  <button
-                    onClick={() =>
-                      setFollowLocation((prev: string | null) => {
-                        if (!prev) {
-                          return authentication.user.userID;
-                        }
-
-                        return null;
-                      })
-                    }
-                    className="tw-cursor-pointer tw-w-[35px] tw-h-[35px] tw-bg-[var(--surface-3)] hover:tw-bg-[var(--surface-hover)] tw-rounded-full tw-border tw-border-solid tw-border-[var(--border)] tw-flex tw-items-center tw-justify-center tw-text-2xl tw-transition-all tw-duration-300 hover:tw-scale-110 active:tw-scale-95"
-                    style={{
-                      pointerEvents: "auto",
-                      boxShadow: "var(--shadow-sm)",
-                    }}
-                  >
-                    <FaLocationCrosshairs
-                      size={15}
-                      style={{
-                        color: followLocation ? "var(--green)" : "var(--gold)",
-                      }}
-                    />
-                  </button>
-                  <motion.span
-                    initial={{
-                      width: "0px",
-                    }}
-                    animate={{
-                      width: toggleLevel > 0 ? "auto" : "0px",
-                    }}
-                    className="tw-text-[12px] tw-font-Inter tw-overflow-x-hidden tw-whitespace-nowrap"
-                  >
-                    {!followLocation ? "Follow" : "Unfollow"}
-                  </motion.span>
-                </div>
-                <div className="tw-flex tw-gap-[5px] tw-items-center">
-                  <button
-                    onClick={() => {
-                      settoggleProfileView(!toggleProfileView);
-                    }}
-                    className="tw-cursor-pointer tw-w-[35px] tw-h-[35px] tw-bg-[var(--surface-3)] hover:tw-bg-[var(--surface-hover)] tw-rounded-full tw-border tw-border-solid tw-border-[var(--border)] tw-flex tw-items-center tw-justify-center tw-text-2xl tw-transition-all tw-duration-300 hover:tw-scale-110 active:tw-scale-95"
-                    style={{
-                      pointerEvents: "auto",
-                      boxShadow: "var(--shadow-sm)",
-                    }}
-                  >
-                    <BsPersonCircle
-                      size={15}
-                      style={{
-                        color: toggleProfileView
-                          ? "var(--green)"
-                          : "var(--gold)",
-                      }}
-                    />
-                  </button>
-                  <motion.span
-                    initial={{
-                      width: "0px",
-                    }}
-                    animate={{
-                      width: toggleLevel > 0 ? "auto" : "0px",
-                    }}
-                    className="tw-text-[12px] tw-font-Inter tw-overflow-x-hidden tw-whitespace-nowrap"
-                  >
-                    {toggleProfileView ? "Hide" : "Show"} Profile
-                  </motion.span>
-                </div>
-                <motion.div className="tw-flex tw-flex-1 tw-h-[35px] tw-items-center tw-justify-end tw-overflow-hidden">
-                  <motion.div className="tw-text-[12px] tw-font-semibold tw-font-Inter tw-overflow-hidden tw-text-right tw-whitespace-nowrap tw-flex tw-justify-end">
-                    {toggleSwitchOptions[currentMode].lottie}
-                  </motion.div>
-                  <motion.div
-                    initial={{
-                      width: "0px",
-                    }}
-                    animate={{
-                      width: toggleLevel > 0 ? "0px" : "auto",
-                    }}
-                    className="tw-text-[12px] tw-font-semibold tw-font-Inter tw-overflow-hidden tw-text-right tw-whitespace-nowrap"
-                  >
-                    {toggleSwitchOptions[currentMode].label} Mode
-                  </motion.div>
-                </motion.div>
-              </motion.div>
-            </motion.div>
-          </div>
-          <motion.div
-            initial={{
-              paddingBottom: toggleLevel > 0 ? "10px" : "0px",
-              overflowY: toggleLevel > 0 ? "auto" : "hidden",
-            }}
-            animate={{
-              paddingBottom: toggleLevel > 0 ? "10px" : "0px",
-              overflowY: toggleLevel > 0 ? "auto" : "hidden",
-            }}
-            className="tw-w-full tw-flex tw-flex-col tw-gap-[10px] tw-h-full tw-overflow-y-auto t-scroll"
-          >
-            <div className="tw-w-full tw-flex tw-flex-col tw-items-center">
-              <motion.div
-                initial={{
-                  height: "0px",
-                }}
-                animate={{
-                  height: isLocationSharing ? "auto" : "0px",
-                }}
-                className="tw-bg-[var(--surface-2)] tw-w-[calc(100%-20px)] tw-rounded-md tw-flex"
-              >
-                <div className="tw-w-[calc(100%-20px)] tw-p-[10px] tw-flex tw-items-center tw-gap-[5px]">
-                  <span className="tw-whitespace-nowrap tw-text-ellipsis tw-truncate tw-text-[12px] tw-font-Inter tw-flex-1">
-                    {window.location.href}?anchor={authentication.user.username}
-                  </span>
-                  <button
-                    className="tw-h-[25px] tw-w-[40px] tw-cursor-pointer tw-border-none tw-bg-transparent tw-text-[var(--text-2)]"
-                    onClick={() =>
-                      navigator.clipboard.writeText(
-                        window.location.href +
-                          "?anchor=" +
-                          authentication.user.username,
-                      )
-                    }
-                  >
-                    <FaRegCopy size={17} />
-                  </button>
-                </div>
-              </motion.div>
-            </div>
-            <motion.div
-              initial={{
-                marginTop: "-10px",
-              }}
-              animate={{
-                marginTop: isLocationSharing ? "0px" : "-10px",
-              }}
-              className="tw-w-[calc(100%-0px)] tw-flex tw-flex-col tw-pl-[10px] tw-pr-[10px]"
-            >
-              <motion.div className="tw-bg-[var(--surface-2)] tw-w-full tw-h-auto tw-min-h-[194px] tw-rounded-md tw-flex">
-                <div
-                  className={`tw-w-[calc(100%-20px)] tw-h-[calc(100%-20px)] tw-p-[10px] tw-flex tw-gap-[6px] tw-flex-wrap ${toggleSwitchOptions[currentMode].items.length > 2 ? "tw-justify-center" : "tw-justify-start"}`}
-                >
-                  {toggleSwitchOptions[currentMode].items.map(
-                    (mp, i: number) => {
-                      return (
-                        <button
-                          key={i}
-                          className="tw-w-[92px] tw-h-[100px] tw-bg-[var(--surface-3)] tw-text-[var(--text)] tw-flex tw-flex-col tw-items-center tw-justify-evenly tw-rounded-md tw-border tw-border-solid tw-border-[var(--border)]"
-                          onClick={mp.click}
-                        >
-                          {mp.icon}
-                          {mp.label}
-                        </button>
-                      );
-                    },
-                  )}
-                </div>
-              </motion.div>
-            </motion.div>
-          </motion.div>
-        </motion.div>
-      ) : (
-        <motion.div
-          initial={{
-            width: isMobileView ? "100%" : "300px",
-            height: "40px",
-          }}
-          animate={{
-            width: isMobileView ? "100%" : "300px",
-            height: toggleLevelHeight[toggleLevel],
-          }}
-          style={{ boxShadow: "var(--shadow-lg)" }}
-          className="tw-bg-[var(--surface)] tw-text-[var(--text)] tw-border tw-border-solid tw-border-[var(--border)] tw-absolute tw-bottom-0 tw-z-[10] tw-rounded-t-xl tw-flex tw-flex-col"
-        >
-          <div className="tw-w-full tw-bg-transparent tw-flex tw-gap-[5px] tw-justify-center tw--mt-[20px]">
-            <button
-              onClick={() => {
-                if (toggleLevel === 0) {
-                  settoggleLevel(1);
-                  return;
-                }
-
-                settoggleLevel(0);
-              }}
-              style={{ boxShadow: "var(--shadow-md)" }}
-              className="tw-border-none tw-bg-[var(--surface)] tw-text-[var(--text)] tw-p-[15px] tw-rounded-full"
-            >
-              {toggleLevel === 0 ? (
-                <FaAngleUp size={15} />
-              ) : (
-                <FaAngleDown size={15} />
-              )}
-            </button>
-            {toggleLevel === 1 && (
-              <motion.button
-                initial={{
-                  scale: 0,
-                }}
-                animate={{
-                  scale: toggleLevel === 1 ? 1 : 0,
-                }}
-                onClick={() => {
-                  settoggleLevel(2);
-                }}
-                style={{ boxShadow: "var(--shadow-md)" }}
-                className="tw-border-none tw-bg-[var(--surface)] tw-text-[var(--text)] tw-p-[15px] tw-rounded-full"
-              >
-                <FaAnglesUp size={15} />
-              </motion.button>
-            )}
-          </div>
-          <div className="tw-w-full tw-flex tw-flex-col">
-            {toggleLevel > 0 && (
-              <DynamicToggleSwitch
-                list={toggleSwitchOptions}
-                mode={currentMode}
-                setMode={(mode: number) => {
-                  setcurrentMode(mode);
-                }}
-              />
-            )}
-            <motion.div
-              initial={{
-                marginTop: "-10px",
-                backgroundColor: "transparent",
-                width: "calc(100% - 20px)",
-                marginRight: "0px",
-                marginLeft: "0px",
-              }}
-              animate={{
-                marginTop: toggleLevel > 0 ? "35px" : "-10px",
-                backgroundColor:
-                  toggleLevel > 0 ? "var(--surface-2)" : "transparent",
-                width:
-                  toggleLevel > 0 ? "calc(100% - 20px)" : "calc(100% - 0px)",
-                marginRight: toggleLevel > 0 ? "10px" : "0px",
-                marginLeft: toggleLevel > 0 ? "10px" : "0px",
-              }}
-              className="tw-p-[10px] tw-mb-[10px] tw-flex tw-justify-center tw-rounded-xl"
-            >
-              <motion.div
-                initial={{ justifyItems: "left", gap: "5px" }}
-                animate={{
-                  justifyContent: "left",
-                  gap: toggleLevel > 0 ? "7px" : "5px",
-                }}
-                className="tw-w-full tw-bg-transparent tw-flex"
-              >
-                <div className="tw-flex tw-gap-[5px] tw-items-center">
-                  <button
-                    onClick={() =>
-                      setFollowLocation((prev: string | null) => {
-                        if (!prev) {
-                          return authentication.user.userID;
-                        }
-
-                        return null;
-                      })
-                    }
-                    className="tw-cursor-pointer tw-w-[35px] tw-h-[35px] tw-bg-[var(--surface-3)] hover:tw-bg-[var(--surface-hover)] tw-rounded-full tw-border tw-border-solid tw-border-[var(--border)] tw-flex tw-items-center tw-justify-center tw-text-2xl tw-transition-all tw-duration-300 hover:tw-scale-110 active:tw-scale-95"
-                    style={{
-                      pointerEvents: "auto",
-                      boxShadow: "var(--shadow-sm)",
-                    }}
-                  >
-                    <FaLocationCrosshairs
-                      size={15}
-                      style={{
-                        color: followLocation ? "var(--green)" : "var(--gold)",
-                      }}
-                    />
-                  </button>
-                  <motion.span
-                    initial={{
-                      width: "0px",
-                    }}
-                    animate={{
-                      width: toggleLevel > 0 ? "auto" : "0px",
-                    }}
-                    className="tw-text-[12px] tw-font-Inter tw-overflow-x-hidden tw-whitespace-nowrap"
-                  >
-                    {!followLocation ? "Follow" : "Unfollow"}
-                  </motion.span>
-                </div>
-                <div className="tw-flex tw-gap-[5px] tw-items-center">
-                  <button
-                    onClick={() => {
-                      settoggleProfileView(!toggleProfileView);
-                    }}
-                    className="tw-cursor-pointer tw-w-[35px] tw-h-[35px] tw-bg-[var(--surface-3)] hover:tw-bg-[var(--surface-hover)] tw-rounded-full tw-border tw-border-solid tw-border-[var(--border)] tw-flex tw-items-center tw-justify-center tw-text-2xl tw-transition-all tw-duration-300 hover:tw-scale-110 active:tw-scale-95"
-                    style={{
-                      pointerEvents: "auto",
-                      boxShadow: "var(--shadow-sm)",
-                    }}
-                  >
-                    <BsPersonCircle
-                      size={15}
-                      style={{
-                        color: toggleProfileView
-                          ? "var(--green)"
-                          : "var(--gold)",
-                      }}
-                    />
-                  </button>
-                  <motion.span
-                    initial={{
-                      width: "0px",
-                    }}
-                    animate={{
-                      width: toggleLevel > 0 ? "auto" : "0px",
-                    }}
-                    className="tw-text-[12px] tw-font-Inter tw-overflow-x-hidden tw-whitespace-nowrap"
-                  >
-                    {toggleProfileView ? "Hide" : "Show"} Profile
-                  </motion.span>
-                </div>
-                <motion.div className="tw-flex tw-flex-1 tw-h-[35px] tw-items-center tw-justify-end tw-overflow-hidden">
-                  <motion.div className="tw-text-[12px] tw-font-semibold tw-font-Inter tw-overflow-hidden tw-text-right tw-whitespace-nowrap tw-flex tw-justify-end">
-                    {toggleSwitchOptions[currentMode].lottie}
-                  </motion.div>
-                  <motion.div
-                    initial={{
-                      width: "0px",
-                    }}
-                    animate={{
-                      width: toggleLevel > 0 ? "0px" : "auto",
-                    }}
-                    className="tw-text-[12px] tw-font-semibold tw-font-Inter tw-overflow-hidden tw-text-right tw-whitespace-nowrap"
-                  >
-                    {toggleSwitchOptions[currentMode].label} Mode
-                  </motion.div>
-                </motion.div>
-              </motion.div>
-            </motion.div>
-          </div>
-          <motion.div
-            initial={{
-              paddingBottom: toggleLevel > 0 ? "10px" : "0px",
-              overflowY: toggleLevel > 0 ? "auto" : "hidden",
-            }}
-            animate={{
-              paddingBottom: toggleLevel > 0 ? "10px" : "0px",
-              overflowY: toggleLevel > 0 ? "auto" : "hidden",
-            }}
-            className="tw-w-full tw-flex tw-flex-col tw-gap-[10px] tw-h-full tw-overflow-y-auto t-scroll"
-          >
-            <div className="tw-w-full tw-flex tw-flex-col tw-items-center">
-              <motion.div
-                initial={{
-                  height: "0px",
-                }}
-                animate={{
-                  height: isLocationSharing ? "auto" : "0px",
-                }}
-                className="tw-bg-[var(--surface-2)] tw-w-[calc(100%-20px)] tw-rounded-md tw-flex"
-              >
-                <div className="tw-w-[calc(100%-20px)] tw-p-[10px] tw-flex tw-items-center tw-gap-[5px]">
-                  <span className="tw-whitespace-nowrap tw-text-ellipsis tw-truncate tw-text-[12px] tw-font-Inter tw-flex-1">
-                    {window.location.href}?anchor={authentication.user.username}
-                  </span>
-                  <button
-                    className="tw-h-[25px] tw-w-[40px] tw-cursor-pointer tw-border-none tw-bg-transparent tw-text-[var(--text-2)]"
-                    onClick={() =>
-                      navigator.clipboard.writeText(
-                        window.location.href +
-                          "?anchor=" +
-                          authentication.user.username,
-                      )
-                    }
-                  >
-                    <FaRegCopy size={17} />
-                  </button>
-                </div>
-              </motion.div>
-            </div>
-            <motion.div
-              initial={{
-                marginTop: "-10px",
-              }}
-              animate={{
-                marginTop: isLocationSharing ? "0px" : "-10px",
-              }}
-              className="tw-w-[calc(100%-20px)] tw-flex tw-flex-col tw-pl-[10px] tw-pr-[10px]"
-            >
-              <motion.div className="tw-bg-[var(--surface-2)] tw-w-full tw-h-auto tw-min-h-[194px] tw-rounded-md tw-flex">
-                <div
-                  className={`tw-w-[calc(100%-20px)] tw-h-[calc(100%-20px)] tw-p-[10px] tw-flex tw-gap-[6px] tw-flex-wrap ${toggleSwitchOptions[currentMode].items.length > 2 ? "tw-justify-center" : "tw-justify-start"}`}
-                >
-                  {toggleSwitchOptions[currentMode].items.map(
-                    (mp, i: number) => {
-                      return (
-                        <button
-                          key={i}
-                          className="tw-w-[92px] tw-h-[100px] tw-bg-[var(--surface-3)] tw-text-[var(--text)] tw-flex tw-flex-col tw-items-center tw-justify-evenly tw-rounded-md tw-border tw-border-solid tw-border-[var(--border)]"
-                          onClick={mp.click}
-                        >
-                          {mp.icon}
-                          {mp.label}
-                        </button>
-                      );
-                    },
-                  )}
-                </div>
-              </motion.div>
-            </motion.div>
-          </motion.div>
-        </motion.div>
-      )}
-    </Map>
-  );
-
-  return (
-    <div
-      className="cl-redesign cl-map-feed tw-absolute tw-inset-0 tw-bg-[var(--bg)]"
-      data-theme={appearance.theme}
-    >
-      {map}
+  return <div className="mf-root cl-redesign" data-theme={appearance.theme} data-mobile={Boolean(mobileNavigation)}
+    data-sheet={Boolean(displayedPlace && (!searchOpen || !mobileNavigation))}
+    data-tabs={tabsOpen ? "visible" : "hidden"} ref={root} aria-label="Map Feed">
+    <div className="mf-canvas" ref={canvas} />
+    <MapLocationOverlays auth={auth} place={displayedPlace} navigating={Boolean(trip)} located={Boolean(location)}
+      showProfile={profile} showSpeed={showSpeed} speed={location?.speed ?? null}
+      pinRef={pinMarker} selfRef={selfMarker} cardsRef={cards} onPlace={focusDestination}
+      onSelf={() => {
+        if (!map.current || !rendered.current) return;
+        resetFocus();
+        map.current.easeTo({ center: rendered.current, zoom: followZoom(location?.speed ?? null),
+          pitch: threeD ? pitch3D : 0, padding: followPadding(), duration: duration() });
+      }} />
+    <div className="mf-tools" ref={tools}>
+      {trip ? <Instruction nav={nav} /> : <>
+        <button className="mf-mode mf-surface" type="button" title="Map mode" aria-label={"Map mode: " + (driving ? "Driving" : "Casual")}
+          aria-expanded={menu?.kind === "mode"} onClick={(event) => openMenu("mode", event.currentTarget)}>
+          <Icon n={driving ? "directions_car" : "explore"} /><span>{driving ? "Driving" : "Casual"}</span>
+        </button>
+        <label className="mf-search mf-surface"><Icon n="search" s={17} />
+          <input ref={search} type="search" value={query} maxLength={250} autoComplete="off"
+            aria-label="Search for a place" aria-controls="mf-places" aria-expanded={searchOpen}
+            placeholder="Search for a place" onFocus={() => { setSearching(true); setMenu(null); }}
+            onChange={(event) => {
+              setQuery(event.target.value); setSearching(true); setMenu(null); setPlaces(null); setSearchError("");
+            }} />
+        </label>
+        <button className="mf-transport mf-surface" type="button" title={driving ? "Vehicle" : "You are on a"}
+          aria-label={(driving ? "Vehicle: " : "You are on a: ") + transports[mode].label}
+          aria-expanded={menu?.kind === "transport"} onClick={(event) => openMenu("transport", event.currentTarget)}>
+          <Icon n={transports[mode].icon} /><span className="mf-transport-label">{transports[mode].label}</span>
+          <Icon n="keyboard_arrow_down" s={14} />
+        </button>
+      </>}
     </div>
-  );
+    <div className="mf-controls" ref={controls} aria-label="Map controls">
+      <MapControl label={threeD ? "Switch to 2D" : "Switch to 3D"} active={threeD} onClick={toggle3D}>{threeD ? "3D" : "2D"}</MapControl>
+      <MapControl icon={enabled ? "location_on" : "location_off"} label={enabled ? "Disable location" : "Enable location"}
+        active={enabled && !locationError} onClick={() => { resetFocus(); save({ enable_location: !enabled }); }} />
+      <MapControl icon={focusIcons[focus]} label={focusLabels[focus]} active={enabled && focus !== "free" && !paused}
+        onClick={() => { resetFocus(); setFocus(focusNext[focus]); }} />
+      <MapControl icon="account_circle" label={profile ? "Hide profile" : "Show profile"} active={profile}
+        onClick={() => { setProfile(!profile); writeMapCache("chatterloop:map-profile", !profile); }} />
+      {driving && <MapControl icon="speed" label={speed ? "Hide speed" : "Show speed"} active={speed}
+        onClick={() => { setSpeed(!speed); save({ toggleSpeed: !speed }); }} />}
+    </div>
+    {displayStatus && <div className="mf-status mf-surface" role="status">{displayStatus}</div>}
+    {(!searchOpen || !mobileNavigation) && <RoutePanel nav={nav} panelRef={panel} mode={mode} driving={driving}
+      avoid={trip?.avoid ?? avoid} locationEnabled={enabled} hasLocation={Boolean(location)} locationError={locationError}
+      optionsOpen={menu?.kind === "options"} onOptions={(event) => openMenu("options", event.currentTarget)}
+      onClose={() => { setMenu(null); nav.selectPlace(null); setQuery(""); }} onEnableLocation={() => save({ enable_location: true })}
+      onTransport={selectTransport} onOverview={(index) => selected === index ? fit(routes[index]) : nav.setSelected(index)}
+      onDirections={() => { nav.setOptions({ transport, avoid }); nav.setPreview(true); }}
+      onStart={() => { resetFocus(); nav.start(); }} onEnd={() => { nav.finish(); setQuery(""); }} />}
+
+    <div className="mf-info"><MapControl icon="info_outline" label="Map information"
+      onClick={(event) => openMenu("info", event.currentTarget)} /></div>
+    {mobileNavigation && <>
+      <button type="button" className="mf-tab-handle mf-surface" aria-controls="mf-navigation" aria-expanded={tabsOpen}
+        aria-label={tabsOpen ? "Hide tabs" : "Show tabs"} onClick={() => setTabsOpen((value) => !value)}>
+        <Icon n={tabsOpen ? "keyboard_arrow_down" : "keyboard_arrow_up"} s={20} />
+      </button>
+      <div id="mf-navigation" ref={tabs} className="mf-navigation cl-redesign" aria-hidden={!tabsOpen} data-theme={theme}>{mobileNavigation}</div>
+    </>}
+
+    {(searchOpen || menu) && <div className="mf-popover mf-surface" ref={popup}
+      id={searchOpen ? "mf-places" : undefined} data-kind={searchOpen ? "search" : menu?.kind}>
+      {searchOpen ? searchError ? <>
+        <p role="alert">{searchError}</p><Btn type="button" variant="outline" onClick={() => {
+          setSearchError(""); setAttempt((value) => value + 1);
+        }}>Try again</Btn>
+      </> : places === null ? <>
+        <h3 role="status">Searching places…</h3>
+        <div aria-hidden="true">{[0, 1, 2].map((row) => <div className="mf-place-skeleton" key={row}>
+          <i /><span><i /><i /></span>
+        </div>)}</div>
+      </> : <>
+        <h3>Places</h3>
+        {places.length ? places.map((place, index) => <Choice key={index} icon="location_on" label={place.name} detail={place.address}
+          onClick={() => selectPlace(place)} />) : <p>No matching places.</p>}
+      </> : menu?.kind === "mode" ? <>
+        <h3>Map mode</h3>
+        <Choice icon="explore" label="Casual" detail="Explore the map around you." selected={!driving}
+          onClick={() => { if (driving) selectTransport("walk"); setMenu(null); }} />
+        <Choice icon="directions_car" label="Driving" detail="Get extra tools for the road." selected={driving}
+          onClick={() => { if (!driving) selectTransport("drive"); setMenu(null); }} />
+      </> : menu?.kind === "transport" ? <>
+        <h3>{driving ? "Vehicle" : "You are on a"}</h3>
+        {(driving ? drivingTransports : casualTransports).map((item) => <Choice key={item} icon={transports[item].icon}
+          label={transports[item].label} selected={mode === item} onClick={() => { selectTransport(item); setMenu(null); }} />)}
+      </> : menu?.kind === "options" ? <>
+        <h3>Route options</h3>
+        {availableAvoid.map((item) => <Choice key={item} label={avoidLabels[item]} selected={avoid.includes(item)}
+          onClick={() => {
+            const next = avoid.includes(item) ? avoid.filter((value) => value !== item) : [...avoid, item];
+            setAvoid(next); nav.setOptions({ transport, avoid: next });
+          }} />)}
+      </> : menu?.kind === "pin" && menu.pin ? <Choice icon="push_pin" label="Drop pin" onClick={() => {
+        if (menu.pin) selectPlace(menu.pin);
+      }} /> : menu?.kind === "info" && <>
+        <h3>Map information</h3>
+        <p><a href="https://www.maptiler.com/copyright/" target="_blank" rel="noreferrer">© MapTiler</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></p>
+        <p>Search and directions by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a></p>
+        <p>Map renderer by <a href="https://maplibre.org/" target="_blank" rel="noreferrer">MapLibre</a></p>
+      </>}
+    </div>}
+  </div>;
 }
-
-export default MapFeed;
-

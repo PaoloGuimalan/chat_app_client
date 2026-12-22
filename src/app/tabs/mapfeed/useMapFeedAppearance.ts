@@ -38,8 +38,7 @@ export function resolveMapFeedStyle(theme: Theme, style: Record<string, unknown>
   );
   let hasThemeBuildings = false;
   for (const layer of mapStyle.layers) {
-    if (layer.type === "fill-extrusion" &&
-        (layer.id === "chatterloop-3d-buildings" || layer.id === "3d-buildings")) {
+    if (layer.type === "fill-extrusion") {
       layer.layout = { ...layer.layout, visibility: buildingsVisible ? "visible" : "none" };
       hasThemeBuildings = true;
     }
@@ -55,11 +54,12 @@ export function useMapFeedAppearance(appTheme: Theme, buildingsVisible: boolean)
     let request = 0;
     const refresh = async () => {
       const current = ++request;
-      const next = await readMapFeedAppearance().catch(() => ({ dayNightCycle: false, theme: null }));
+      const next = await readMapFeedAppearance().catch(() => ({ dayNightCycle: false, buildingTransparency: true, theme: null }));
       if (request !== current) return;
       if (next.dayNightCycle) setClockTheme(mapFeedTimeTheme(new Date()));
       setAppearance((previous) => previous && previous.theme?.id === next.theme?.id &&
-        previous.dayNightCycle === next.dayNightCycle ? previous : next);
+        previous.dayNightCycle === next.dayNightCycle &&
+        previous.buildingTransparency === next.buildingTransparency ? previous : next);
     };
     void refresh();
     const unsubscribe = subscribeToMapThemePreferences(refresh);
@@ -95,5 +95,5 @@ export function useMapFeedAppearance(appTheme: Theme, buildingsVisible: boolean)
   const style = theme === "dark" ? appearance?.theme?.dark_style : appearance?.theme?.light_style;
   const resolved = useMemo(() => resolveMapFeedStyle(theme, style, buildingsVisible),
     [theme, style, buildingsVisible]);
-  return { ...resolved, ready: appearance !== null, theme };
+  return { ...resolved, ready: appearance !== null, theme, buildingTransparency: appearance?.buildingTransparency ?? true };
 }

@@ -3,7 +3,6 @@ import { CSSProperties, Dispatch, SetStateAction } from "react";
 import { PostActivityEvent } from "@/reusables/hooks/postRealtime";
 import {
   ConversationInfoInterface,
-  ICoordinatesAnchor,
   ServerChannelsListInterface,
   UserWithInfoConversationInterface,
 } from "./interfaces";
@@ -139,32 +138,6 @@ export interface PaginationProp<T> {
   next: string | null;
   previous: string | null;
   results: T[];
-}
-
-export interface ProfilePopupProp {
-  coordinates: {
-    longitude: number;
-    latitude: number;
-  };
-  user: {
-    userID: string;
-    username: string;
-    fullName: {
-      firstName: string;
-      middleName: string;
-      lastName: string;
-    };
-    email: string;
-    isActivated: boolean | null;
-    isVerified: boolean | null;
-    profile: string;
-    coverphoto: string;
-  };
-}
-
-export interface SpeedPopupProp {
-  coordinates: ICoordinatesAnchor;
-  maxSpeed: number;
 }
 
 export interface CachedImageProp {

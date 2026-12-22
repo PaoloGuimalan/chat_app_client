@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable react-hooks/exhaustive-deps */
-import { useCallback, useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ChatterLoopImg from "../../assets/imgs/chatterloop.png";
 import ChatterLoopDarkImg from "../../assets/imgs/chatterloop-dark.png";
 import { useDispatch, useSelector } from "react-redux";
@@ -30,7 +30,6 @@ import {
   SET_CLEAR_ALERTS,
   SET_CONTACTS_LIST_OVERRIDE,
   SET_CONVERSATION_SETUP,
-  SET_COORDINATES,
   SET_EMOJIS_LIST,
   SET_MESSAGES_LIST,
   SET_MESSAGES_LIST_OVERRIDE,
@@ -49,6 +48,7 @@ import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import DesktopHome from "./DesktopHome";
 import { endSocket } from "../../reusables/hooks/sockets";
 import MapFeed from "../tabs/mapfeed/MapFeed";
+import { writeMapCache } from "../tabs/mapfeed/mapNavigation";
 import { useLocation } from "react-router-dom";
 import {
   AuthenticationInterface,
@@ -70,11 +70,6 @@ import {
   getActiveAvatar,
   isUserSettingsComplete,
 } from "@/reusables/hooks/reusable";
-import {
-  endMapSocket,
-  socketMapConnect,
-  socketSendCoordinatesBroadcast,
-} from "@/reusables/hooks/mapsocket";
 import CallContainer from "../absolutes/calls_v2/CallContainer";
 import Pages from "../tabs/pages/Pages";
 import Communities from "../tabs/communities/Communities";
@@ -113,7 +108,6 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
     (state: any) => state.minimizedconversation,
   );
 
-  const activeuserslist = useSelector((state: any) => state.activeuserslist);
 
   const usersettings: IUserSettings = useSelector(
     (state: any) => state.usersettings,
@@ -132,8 +126,10 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
 
   const isMapFeedMobileView = useMemo(() => {
     const isMapView = currentPathname.includes("mapfeed");
-    return isMobileView && isMapView;
-  }, [isMobileView, currentPathname]);
+    const landscape = screensizelistener.H < 520 && screensizelistener.W <= 1000 &&
+      screensizelistener.W > screensizelistener.H;
+    return (isMobileView || landscape) && isMapView;
+  }, [isMobileView, currentPathname, screensizelistener.H, screensizelistener.W]);
 
   const notificationslist = useSelector(
     (state: any) => state.notificationslist,
@@ -197,7 +193,6 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
     return () => {
       clearStates();
       endSocket();
-      endMapSocket();
     };
   }, []);
 
@@ -265,124 +260,71 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
     }
   }, [authentication.user.entity_id]);
 
-  const shareLocationProcess = useCallback(
-    (myLocation: ICoordinatesAnchor) => {
-      if (usersettings.map_feed_access.share_location) {
-        const toShareCoordinates = myLocation;
-        if (toShareCoordinates) {
-          toShareCoordinates.mode = {
-            currentMode: usersettings.map_feed_access.current_mode,
-            ifSpeedShown: usersettings.map_feed_access.toggleSpeed,
-          };
-          const filteredActiveContacts = activeuserslist
-            .filter((flt: any) => flt.sessionStatus)
-            .map((item: any) => item._id);
-          const payload = {
-            coordinates: toShareCoordinates,
-            receivers: filteredActiveContacts,
-          };
-          if (filteredActiveContacts.length > 0) {
-            socketSendCoordinatesBroadcast({
-              ...payload,
-              userID: authentication.user.userID,
-              label: authentication.user.username,
-            });
-          }
+  const [mapLocationError, setMapLocationError] = useState("");
+  const mapLocationEnabled = usersettings.map_feed_access.enable_location;
+  const mapLocationAccount = authentication.user.entity_id;
+  const mapLocationUser = authentication.user.userID;
+  const mapLocationUsername = authentication.user.username;
+  const currentMapSettings = useRef(usersettings);
+  const deniedLocationAccount = useRef<string>();
+  currentMapSettings.current = usersettings;
+  useEffect(() => {
+    dispatch({ type: SET_RAW_COORDINATES, payload: { rawcoordinates: null } });
+    if (!mapLocationEnabled || !mapLocationUser) {
+      if (deniedLocationAccount.current !== mapLocationAccount) setMapLocationError("");
+      return;
+    }
+    deniedLocationAccount.current = undefined;
+    setMapLocationError("");
+    function locationDenied(message: string) {
+      deniedLocationAccount.current = mapLocationAccount;
+      const previous = currentMapSettings.current;
+      const next = { ...previous, map_feed_access: { ...previous.map_feed_access, enable_location: false } };
+      dispatch({ type: SET_RAW_COORDINATES, payload: { rawcoordinates: null } });
+      dispatch({ type: SET_USER_SETTINGS, payload: { usersettings: next } });
+      void persistSettings(mapLocationAccount, next);
+      setMapLocationError(message);
+    }
+    if (!navigator.geolocation) {
+      locationDenied("Location is unavailable in this browser.");
+      return;
+    }
+
+    let watching = true;
+    const watch = navigator.geolocation.watchPosition(
+      ({ coords, timestamp }) => {
+        if (!watching) return;
+        const rawcoordinates: ICoordinatesAnchor = {
+          referenceID: mapLocationUser,
+          label: mapLocationUsername,
+          longitude: coords.longitude,
+          latitude: coords.latitude,
+          heading: coords.heading,
+          speed: coords.speed,
+          accuracy: coords.accuracy,
+          timestamp,
+          mode: null,
+          type: "profile",
+        };
+        dispatch({ type: SET_RAW_COORDINATES, payload: { rawcoordinates } });
+        writeMapCache(`chatterloop:map-last-location:${mapLocationAccount}`, [coords.longitude, coords.latitude]);
+        setMapLocationError("");
+      },
+      (error) => {
+        if (!watching) return;
+        if (error.code === error.PERMISSION_DENIED) {
+          locationDenied("Allow location in your browser to use your current position.");
+        } else {
+          setMapLocationError("Waiting for your location. Check your device’s location settings.");
         }
-      }
-    },
-    [usersettings.map_feed_access, activeuserslist, authentication.user],
-  );
-
-  useEffect(() => {
-    let watchID: any;
-    if (authentication.user && usersettings.map_feed_access.enable_location) {
-      navigator.geolocation.getCurrentPosition(
-        (position: GeolocationPosition) => {
-          const rawInitialCoordinates = {
-            referenceID: authentication.user.userID,
-            label: authentication.user.username,
-            longitude: position.coords.longitude,
-            latitude: position.coords.latitude,
-            heading: position.coords.heading,
-            speed: position.coords.speed ?? 0,
-            mode: null,
-            type: "profile",
-          };
-          shareLocationProcess(rawInitialCoordinates);
-          dispatch({
-            type: SET_RAW_COORDINATES,
-            payload: { rawcoordinates: rawInitialCoordinates },
-          });
-        },
-        null,
-        { enableHighAccuracy: true, maximumAge: 1000 },
-      );
-      watchID = navigator.geolocation.watchPosition(
-        (position: GeolocationPosition) => {
-          const rawWatchCoordinates = {
-            referenceID: authentication.user.userID,
-            label: authentication.user.username,
-            longitude: position.coords.longitude,
-            latitude: position.coords.latitude,
-            heading: position.coords.heading,
-            speed: position.coords.speed ?? 0,
-            mode: null,
-            type: "profile",
-          };
-          shareLocationProcess(rawWatchCoordinates);
-          dispatch({
-            type: SET_RAW_COORDINATES,
-            payload: { rawcoordinates: rawWatchCoordinates },
-          });
-        },
-        null,
-        { enableHighAccuracy: true, maximumAge: 1000 },
-      );
-    }
+      },
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 15000 },
+    );
     return () => {
-      navigator.geolocation.clearWatch(watchID);
+      watching = false;
+      navigator.geolocation.clearWatch(watch);
     };
-  }, [authentication.user, usersettings.map_feed_access, activeuserslist]);
-
-  useEffect(() => {
-    if (
-      usersettings.map_feed_access.enable_location &&
-      usersettings.map_feed_access.share_location
-    ) {
-      socketMapConnect()
-        .then(() => console.log("Connected Map Socket"))
-        .catch((err) => console.log(err));
-    }
-    return () => {
-      endMapSocket();
-    };
-  }, [
-    authentication.user.userID,
-    usersettings.map_feed_access.enable_location,
-    usersettings.map_feed_access.share_location,
-  ]);
-
-  useEffect(() => {
-    if (authentication.user) {
-      const baseCoord = {
-        referenceID: authentication.user.userID,
-        label: authentication.user.username,
-        longitude: 120.9842,
-        latitude: 14.5995,
-        heading: -17.6,
-        speed: 0,
-        mode: null,
-        type: "profile",
-      };
-      dispatch({ type: SET_COORDINATES, payload: { coordinates: baseCoord } });
-      dispatch({
-        type: SET_RAW_COORDINATES,
-        payload: { rawcoordinates: baseCoord },
-      });
-    }
-  }, [authentication.user]);
-
+  }, [dispatch, mapLocationEnabled, mapLocationUser, mapLocationAccount, mapLocationUsername]);
   const totalUnreadMessages = useMemo(() => {
     if (messageslist.length === 0) return 0;
     return messageslist
@@ -501,6 +443,13 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
   const orderedMobileNavItems = mobileNavOrder
     .map((key) => mobileNavItems.find((item) => item.key === key))
     .filter((item): item is RailItem => Boolean(item));
+  const mapNavItems = ["home", "messages", "contacts", "map", "servers"]
+    .map((key) => railItems.find((item) => item.key === key))
+    .filter((item): item is RailItem => Boolean(item));
+  mapNavItems.push({
+    key: "menu", icon: "menu", label: "Menu", isActive: false,
+    onClick: () => navigate("/user"),
+  });
 
   const collapsedConversations = minimizedconversation.filter(
     (flt: any) => flt.collapsed,
@@ -617,7 +566,10 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
                 <Route path="/notifications" element={<Notifications />} />
                 <Route path="/contacts" element={<Contacts />} />
                 <Route path="/explore" element={<SearchPage />} />
-                <Route path="/mapfeed" element={<MapFeed />} />
+                <Route path="/mapfeed" element={
+                  <MapFeed locationError={mapLocationError}
+                    mobileNavigation={isMapFeedMobileView ? <MobileNav items={mapNavItems} mapFeed /> : null} />
+                } />
                 <Route path="/servers/*" element={<Servers />} />
                 <Route path="/pages/*" element={<Pages />} />
                 <Route path="/communities" element={<Communities />} />
@@ -1092,9 +1044,11 @@ function TopBarAction({
   );
 }
 
-function MobileNav({ items }: { items: RailItem[] }) {
+function MobileNav({ items, mapFeed = false }: { items: RailItem[]; mapFeed?: boolean }) {
   return (
     <nav
+      aria-label="Main navigation"
+      className={mapFeed ? "map-feed-mobile-tabs" : undefined}
       style={{
         display: "flex",
         height: "var(--bottomnav-h)",
@@ -1110,6 +1064,9 @@ function MobileNav({ items }: { items: RailItem[] }) {
         return (
           <button
             key={it.key}
+            type="button"
+            aria-label={it.label}
+            aria-current={on ? "page" : undefined}
             onClick={it.onClick}
             style={{
               flex: 1,
@@ -1125,7 +1082,9 @@ function MobileNav({ items }: { items: RailItem[] }) {
               position: "relative",
             }}
           >
-            <Icon n={it.icon} s={it.key === "communities" ? 28 : 24} />
+            <span className={mapFeed ? "map-feed-tab-icon" : undefined}>
+              <Icon n={it.icon} s={it.key === "communities" ? 28 : 24} />
+            </span>
             {it.badge ? (
               <span
                 style={{
@@ -1149,14 +1108,14 @@ function MobileNav({ items }: { items: RailItem[] }) {
                 {it.badge}
               </span>
             ) : null}
-            <span
+            {!mapFeed && <span
               style={{
                 width: 5,
                 height: 5,
                 borderRadius: 999,
                 background: on ? "var(--brand)" : "transparent",
               }}
-            />
+            />}
           </button>
         );
       })}

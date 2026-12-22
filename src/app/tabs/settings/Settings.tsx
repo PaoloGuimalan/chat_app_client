@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import MapFeedSettings from "./section/MapFeedSettings";
 import MapThemes from "./section/MapThemes";
+import MapAudio from "./section/MapAudio";
 import ArchivedMessages from "./section/ArchivedMessages";
 import { Card, Icon, IconBtn, useTheme } from "@/reusables/design";
 import PersonalInformation from "./section/PersonalInformation";
@@ -129,7 +130,7 @@ function Settings({ isModal }: { isModal: boolean }) {
       },
       {
         category: "Map",
-        description: "Manage Map Feed appearance and location.",
+        description: "Manage Map Feed appearance, location, and navigation audio.",
         items: [
           {
             key: "map",
@@ -146,6 +147,14 @@ function Settings({ isModal }: { isModal: boolean }) {
             description: "Choose how Map Feed looks.",
             isDisabled: false,
             component: <MapThemes />,
+          },
+          {
+            key: "map-audio",
+            icon: "volume_up",
+            name: "Audio & Sound",
+            description: "Choose how turn alerts play during navigation.",
+            isDisabled: false,
+            component: <MapAudio />,
           },
         ],
       },

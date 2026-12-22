@@ -1,0 +1,161 @@
+import { LngLat, LngLatBounds, type GeoJSONSource, type Map as LibreMap } from "maplibre-gl";
+import { mapFeedBuildingTiles } from "./useMapFeedAppearance";
+import { angleDelta, clamp, nearestSegment, type Point, type Route } from "./mapNavigation";
+
+const gps = "chatterloop-web-location";
+const paths = "chatterloop-web-routes";
+const featureCollection = { type: "FeatureCollection", features: [] } as const;
+const buildingOpacity = new WeakMap<LibreMap, Map<string, unknown>>();
+export const pitch3D = 60;
+
+export function installMapLayers(map: LibreMap, dark: boolean, themeBuildings: boolean) {
+  if (map.getSource(gps)) return;
+  const layers = map.getStyle().layers;
+  const firstLabel = layers.find((layer) => layer.type === "symbol")?.id;
+  if (!themeBuildings) {
+    map.addSource("chatterloop-web-buildings", { type: "vector", url: mapFeedBuildingTiles });
+    map.addLayer({
+      id: "chatterloop-web-3d-buildings", type: "fill-extrusion",
+      source: "chatterloop-web-buildings", "source-layer": "building", minzoom: 15,
+      layout: { visibility: "none" },
+      paint: {
+        "fill-extrusion-color": dark ? "#414651" : "#ddcfbd",
+        "fill-extrusion-height": [
+          "interpolate", ["linear"], ["zoom"], 15, 0, 16, ["number", ["get", "render_height"], 0],
+        ],
+        "fill-extrusion-base": ["number", ["get", "render_min_height"], 0],
+      },
+    });
+  }
+  // Keep the location above street labels and let 3D buildings occlude it.
+  const buildings = map.getStyle().layers.filter((layer) => layer.type === "fill-extrusion");
+  buildingOpacity.set(map, new Map(buildings.map(({ id }) => [
+    id, map.getPaintProperty(id, "fill-extrusion-opacity") ?? 1,
+  ])));
+  buildings.forEach(({ id }) => map.moveLayer(id));
+  map.addSource(gps, { type: "geojson", data: { ...featureCollection, features: [] } });
+  map.addLayer({
+    id: gps, type: "circle", source: gps,
+    paint: {
+      "circle-radius": 8, "circle-color": "#2cc38a", "circle-stroke-color": "#fff",
+      "circle-stroke-width": 2, "circle-pitch-alignment": "viewport",
+    },
+  }, buildings[0]?.id);
+  map.addSource(paths, { type: "geojson", data: { ...featureCollection, features: [] } });
+  map.addLayer({
+    id: paths, type: "line", source: paths,
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": ["match", ["get", "kind"], "selected", "#1679ed", "traveled", "#95bdef", "#79a5db"],
+      "line-opacity": ["match", ["get", "kind"], "selected", 1, "traveled", 0.68, 0.64],
+      "line-width": ["match", ["get", "kind"], "selected", 6, "traveled", 6, 4],
+    },
+  }, firstLabel ?? gps);
+}
+
+export function showBuildings(map: LibreMap, visible: boolean, translucent: boolean) {
+  for (const layer of map.getStyle().layers) {
+    if (layer.type !== "fill-extrusion") continue;
+    const visibility = visible ? "visible" : "none";
+    if (map.getLayoutProperty(layer.id, "visibility") !== visibility) {
+      map.setLayoutProperty(layer.id, "visibility", visibility);
+    }
+    const opacity = translucent ? 0.75 : buildingOpacity.get(map)?.get(layer.id) ?? 1;
+    if (map.getPaintProperty(layer.id, "fill-extrusion-opacity") !== opacity) {
+      map.setPaintProperty(layer.id, "fill-extrusion-opacity", opacity);
+    }
+  }
+}
+
+export function drawLocation(map: LibreMap, point: Point | null) {
+  map.getSource<GeoJSONSource>(gps)?.setData({
+    type: "FeatureCollection",
+    features: point ? [{ type: "Feature", geometry: { type: "Point", coordinates: point }, properties: {} }] : [],
+  });
+}
+
+export function drawRoutes(map: LibreMap, routes: Route[], selected: number, traveled?: Point[]) {
+  const feature = (coordinates: Point[], kind: string) => ({
+    type: "Feature" as const, geometry: { type: "LineString" as const, coordinates }, properties: { kind },
+  });
+  const features = routes.flatMap((route, index) =>
+    index === selected ? [] : [feature(route.geometry.coordinates, "alternate")]);
+  if (routes[selected]) features.push(feature(routes[selected].geometry.coordinates, "selected"));
+  if (traveled && traveled.length > 1) features.push(feature(traveled, "traveled"));
+  map.getSource<GeoJSONSource>(paths)?.setData({ type: "FeatureCollection", features });
+}
+
+export function roadPosition(map: LibreMap, gpsPoint: Point, accuracy: number) {
+  if (!map.getSource(gps) || map.getZoom() < 14 || accuracy > 50) return gpsPoint;
+  const screen = map.project(gpsPoint);
+  const canvas = map.getContainer();
+  if (screen.x < 0 || screen.y < 0 || screen.x > canvas.clientWidth || screen.y > canvas.clientHeight) return gpsPoint;
+  const size = 45;
+  const roads = map.queryRenderedFeatures([[screen.x - size, screen.y - size], [screen.x + size, screen.y + size]]);
+  let closest = gpsPoint;
+  let threshold = clamp(accuracy + 5, 15, 30);
+  for (const road of roads) {
+    if (road.layer?.type !== "line" || !/road|transportation/i.test(road.sourceLayer ?? road.layer.id) ||
+      /path|pedestrian|footway|cycleway|rail|ferry|runway|aeroway/i.test(String(road.properties?.class ?? ""))) continue;
+    const geometry = road.geometry;
+    const lines = geometry.type === "LineString" ? [geometry.coordinates] :
+      geometry.type === "MultiLineString" ? geometry.coordinates : [];
+    for (const line of lines) {
+      for (let index = 1; index < line.length; index++) {
+        const match = nearestSegment(gpsPoint, line[index - 1] as Point, line[index] as Point);
+        if (match.meters < threshold) { threshold = match.meters; closest = match.point; }
+      }
+    }
+  }
+  return closest;
+}
+
+export function showRouteOverview(
+  map: LibreMap, route: Route, pitch: number, padding: { top: number; right: number; bottom: number; left: number },
+  duration: number,
+) {
+  const points = route.geometry.coordinates;
+  const bounds = new LngLatBounds();
+  points.forEach((point) => bounds.extend(point));
+  const camera = map.cameraForBounds(bounds, { maxZoom: 17, padding, bearing: 0 });
+  if (!camera?.center || camera.zoom === undefined) return;
+  const transform = map.transform.clone();
+  transform.setPadding(padding);
+  transform.setBearing(0);
+  const center = bounds.getCenter();
+  transform.setCenter(center);
+  transform.setPitch(pitch);
+  const { clientWidth: width, clientHeight: height } = map.getContainer();
+  let zoom = camera.zoom;
+  while (zoom > 1) {
+    transform.setZoom(zoom);
+    if (points.every((point) => {
+      const screen = transform.locationToScreenPoint(LngLat.convert(point));
+      return screen.x >= padding.left - 1 && screen.x <= width - padding.right + 1 &&
+        screen.y >= padding.top - 1 && screen.y <= height - padding.bottom + 1;
+    })) break;
+    zoom -= 0.25;
+  }
+  map.easeTo({ center, zoom, pitch, bearing: 0, padding, duration });
+}
+
+export function screenPoint(map: LibreMap, point: Point, rectangle: { left: number; top: number; right: number; bottom: number }) {
+  const location = LngLat.convert(point);
+  const screen = map.project(location);
+  const center = map.getCenter();
+  const camera = map.transform.getCameraLngLat();
+  const bearing = map.getBearing() * Math.PI / 180;
+  const north = location.lat - camera.lat;
+  const east = angleDelta(camera.lng, location.lng) * Math.cos(center.lat * Math.PI / 180);
+  const forward = north * Math.cos(bearing) + east * Math.sin(bearing);
+  const behind = map.getPitch() > 0 && forward < 0 && screen.y < rectangle.top;
+  const onScreen = !behind && screen.x >= rectangle.left && screen.x <= rectangle.right &&
+    screen.y >= rectangle.top && screen.y <= rectangle.bottom;
+  if (onScreen) return { x: screen.x, y: screen.y, onScreen };
+  const cx = (rectangle.left + rectangle.right) / 2;
+  const cy = (rectangle.top + rectangle.bottom) / 2;
+  const dx = behind ? (east * Math.cos(bearing) - north * Math.sin(bearing)) * 1e6 : screen.x - cx;
+  const dy = behind ? -forward * 1e6 : screen.y - cy;
+  const ratio = Math.max(1, Math.abs(dx) / Math.max(1, cx - rectangle.left), Math.abs(dy) / Math.max(1, cy - rectangle.top));
+  return { x: cx + dx / ratio, y: cy + dy / ratio, onScreen };
+}

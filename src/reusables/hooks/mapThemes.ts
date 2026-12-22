@@ -16,6 +16,7 @@ interface DownloadedTheme extends MapThemeInfo {
 export interface MapThemePreferences {
   selectedId: number | null;
   dayNightCycle: boolean;
+  buildingTransparency: boolean;
 }
 
 const storage = localforage.createInstance({ name: "chatterloop", storeName: "map_themes" });
@@ -73,6 +74,7 @@ export async function readMapThemeSettings() {
     preferences: {
       selectedId: saved.find((theme) => theme.id === preferences?.selectedId)?.id ?? null,
       dayNightCycle: preferences?.dayNightCycle === true,
+      buildingTransparency: preferences?.buildingTransparency !== false,
     },
   };
 }
@@ -93,6 +95,7 @@ export async function readMapFeedAppearance() {
   const saved = selected == null ? null : await storage.getItem<unknown>(`theme:${selected}`);
   return {
     dayNightCycle: preferences?.dayNightCycle === true,
+    buildingTransparency: preferences?.buildingTransparency !== false,
     theme: isDownloadedTheme(saved) && saved.id === selected ? saved : null,
   };
 }

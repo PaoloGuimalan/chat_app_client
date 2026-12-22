@@ -24,7 +24,6 @@ import {
   SET_CONTACTS_LIST,
   SET_CONTACTS_LIST_OVERRIDE,
   SET_CONVERSATION_SETUP,
-  SET_COORDINATES,
   SET_EMOJIS_LIST,
   SET_FILTERED_ALERTS,
   SET_IS_TYPING_LIST,
@@ -67,7 +66,6 @@ import {
   IPreviewParicipants,
   IUserSettings,
 } from "@/reusables/vars/interfaces";
-import jwtDecode from "jwt-decode";
 
 export const setauthentication = (state = authenticationstate, action: any) => {
   switch (action.type) {
@@ -436,62 +434,12 @@ export const setusersettings = (
   }
 };
 
-export const setcoordinates = (
-  state: ICoordinatesAnchor[] = [],
-  action: any,
-) => {
-  switch (action.type) {
-    case SET_COORDINATES:
-      const currentCoordinates: ICoordinatesAnchor = action.payload.coordinates;
-      const prevNoUser = state.filter(
-        (flt: ICoordinatesAnchor) =>
-          flt.referenceID !== currentCoordinates.referenceID,
-      );
-      return [...prevNoUser, currentCoordinates];
-    default:
-      const authtoken: any = localStorage.getItem("authtoken");
-      const userID: any = authtoken ? jwtDecode<any>(authtoken).userID : null;
-      const username: any = authtoken
-        ? jwtDecode<any>(authtoken).username
-        : null;
-      return state.length > 0
-        ? state
-        : [
-            {
-              referenceID: userID,
-              label: username,
-              longitude: 120.9842,
-              latitude: 14.5995,
-              heading: -17.6,
-              speed: 0,
-              mode: null,
-              type: "profile",
-            },
-          ];
-  }
-};
-
-export const setrawcoordinates = (state: ICoordinatesAnchor, action: any) => {
+export const setrawcoordinates = (state: ICoordinatesAnchor | null = null, action: any) => {
   switch (action.type) {
     case SET_RAW_COORDINATES:
       return action.payload.rawcoordinates;
     default:
-      const authtoken: any = localStorage.getItem("authtoken");
-      const userID: any = authtoken ? jwtDecode<any>(authtoken).userID : null;
-      const username: any = authtoken
-        ? jwtDecode<any>(authtoken).username
-        : null;
-      const finalState = state ?? {
-        referenceID: userID,
-        label: username,
-        longitude: 120.9842,
-        latitude: 14.5995,
-        heading: -17.6,
-        speed: 0,
-        mode: null,
-        type: "profile",
-      };
-      return finalState;
+      return state;
   }
 };
 

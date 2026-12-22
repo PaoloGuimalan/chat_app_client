@@ -4,7 +4,6 @@ import jwt_decode from "jwt-decode";
 import {
   REMOVE_PREVIEW_PARTICIPANT,
   SET_ALERTS,
-  SET_COORDINATES,
   // SET_CONTACTS_LIST_OVERRIDE,
   SET_IS_TYPING_LIST,
   SET_MESSAGES_LIST_OVERRIDE,
@@ -148,22 +147,6 @@ const SSENotificationsTRequest = (
               type: "info",
               content: parsedresponse.message,
             },
-          },
-        });
-      }
-    }
-  });
-
-  sseNtfsSource.addEventListener("coordinates_broadcast", (e: any) => {
-    const parsedresponse = JSON.parse(e.data);
-    if (parsedresponse.auth) {
-      if (parsedresponse.status) {
-        const decodedResult: any = jwt_decode(parsedresponse.result);
-
-        dispatch({
-          type: SET_COORDINATES,
-          payload: {
-            coordinates: decodedResult,
           },
         });
       }

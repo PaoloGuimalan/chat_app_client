@@ -7,7 +7,6 @@ import {
   setcallslist,
   setcontactslist,
   setconversationsetup,
-  setcoordinates,
   setemojilist,
   setistypinglist,
   setmediamyvideoholder,
@@ -52,7 +51,6 @@ const combiner = combineReducers({
   minimizedconversation: setminimizedconversation,
   pagemodal: setpagemodal,
   usersettings: setusersettings,
-  coordinates: setcoordinates,
   rawcoordinates: setrawcoordinates,
   previewparticipants: setpreviewparticipant,
 });

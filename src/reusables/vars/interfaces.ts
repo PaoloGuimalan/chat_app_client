@@ -1071,6 +1071,8 @@ export interface ICoordinatesAnchor {
   latitude: number;
   heading: number | null;
   speed: number | null;
+  accuracy?: number;
+  timestamp?: number;
   mode: any | null;
   type: string;
 }

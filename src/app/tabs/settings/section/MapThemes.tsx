@@ -37,6 +37,7 @@ export default function MapThemes() {
   const [preferences, setPreferences] = useState<MapThemePreferences>({
     selectedId: null,
     dayNightCycle: false,
+    buildingTransparency: true,
   });
   const [localError, setLocalError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -127,6 +128,17 @@ export default function MapThemes() {
           ? "The app and navigation keep their own theme."
           : "Map Feed follows the app’s Light or Dark mode."}
       </p>
+      <Card pad={12}>
+        <label className="tw-flex tw-items-center tw-justify-between tw-gap-3">
+          <span>
+            <strong className="tw-block tw-text-[14px]">Building transparency</strong>
+            <span className={secondary}>See through 3D buildings during an active route.</span>
+          </span>
+          <input type="checkbox" aria-label="Building transparency" checked={preferences.buildingTransparency}
+            disabled={saving || saved === null}
+            onChange={(event) => void save({ ...preferences, buildingTransparency: event.target.checked })} />
+        </label>
+      </Card>
       {notice && <p role="alert" className={secondary + " tw-m-0"}>{notice}</p>}
 
       <section aria-labelledby="saved-map-themes">
