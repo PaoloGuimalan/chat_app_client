@@ -54,6 +54,7 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
   const { theme } = useTheme();
   const appearance = useMapFeedAppearance(theme, true);
   const [threeD, setThreeD] = useState(false);
+  const showFloatingPin = threeD && appearance.locationMarker3D;
   const [focus, setFocus] = useState<Focus>("auto");
   const [paused, setPaused] = useState(false);
   const [profile, setProfile] = useState(() => readMapCache<boolean>("chatterloop:map-profile") ?? true);
@@ -147,14 +148,15 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
       }
     }
     const point = rendered.current && screenPoint(renderer, rendered.current, viewport);
+    const floating = current.threeD && current.appearance.locationMarker3D;
     if (floatingPin.current) {
-      floatingPin.current.hidden = !current.threeD || !current.enabled || !usable || !point?.onScreen;
+      floatingPin.current.hidden = !floating || !current.enabled || !usable || !point?.onScreen;
       if (!floatingPin.current.hidden && point) move(floatingPin.current, point);
     }
     if (cards.current) {
       cards.current.hidden = !point?.onScreen || !usable || !current.enabled;
       if (!cards.current.hidden && point) {
-        move(cards.current, { x: point.x, y: point.y - (current.threeD ? pinHeadLift : 0) });
+        move(cards.current, { x: point.x, y: point.y - (floating ? pinHeadLift : 0) });
       }
     }
     if (selfMarker.current) {
@@ -258,12 +260,12 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
   useEffect(() => {
     if (map.current && styleRevision && map.current.getStyle()?.layers) {
       showBuildings(map.current, threeD, Boolean(trip) && appearance.buildingTransparency);
-      showFlatLocation(map.current, !threeD);
+      showFlatLocation(map.current, !showFloatingPin);
       updateOverlays();
     }
   // The overlay uses refs for the current map position.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [threeD, trip, styleRevision, appearance.buildingTransparency]);
+  }, [threeD, showFloatingPin, trip, styleRevision, appearance.buildingTransparency]);
 
   useEffect(() => {
     if (map.current) drawRoutes(map.current, drawnRoutes, trip ? 0 : selected, traveled);
@@ -287,7 +289,7 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
     return {
       left: Math.min(showSpeed ? 124 : 20, width * 0.3),
       right: Math.min(profile ? (width < 800 ? 167 : 218) : 20, width * 0.52),
-      top: (showSpeed ? 55 : 12) + (threeD ? 2 * pinHeadLift : 0),
+      top: (showSpeed ? 55 : 12) + (showFloatingPin ? 2 * pinHeadLift : 0),
       bottom: Math.min((profile ? 119 : 16) + guidance, height * 0.55),
     };
   }
@@ -350,7 +352,7 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
     return () => cancelAnimationFrame(animation.current);
   // GPS fixes animate the marker and followed camera together.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location, focus, inspecting, threeD, driving, styleRevision, trip, progress?.fixTimestamp, progress?.snapped, profile, showSpeed, mobile]);
+  }, [location, focus, inspecting, threeD, showFloatingPin, driving, styleRevision, trip, progress?.fixTimestamp, progress?.snapped, profile, showSpeed, mobile]);
 
   function framing(route: boolean) {
     const width = root.current?.clientWidth ?? 400;

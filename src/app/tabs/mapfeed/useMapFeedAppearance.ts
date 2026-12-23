@@ -54,12 +54,18 @@ export function useMapFeedAppearance(appTheme: Theme, buildingsVisible: boolean)
     let request = 0;
     const refresh = async () => {
       const current = ++request;
-      const next = await readMapFeedAppearance().catch(() => ({ dayNightCycle: false, buildingTransparency: true, theme: null }));
+      const next = await readMapFeedAppearance().catch(() => ({
+        dayNightCycle: false, buildingTransparency: true, locationMarker3D: false, theme: null,
+      }));
       if (request !== current) return;
       if (next.dayNightCycle) setClockTheme(mapFeedTimeTheme(new Date()));
-      setAppearance((previous) => previous && previous.theme?.id === next.theme?.id &&
-        previous.dayNightCycle === next.dayNightCycle &&
-        previous.buildingTransparency === next.buildingTransparency ? previous : next);
+      setAppearance((previous) => {
+        if (!previous || previous.theme?.id !== next.theme?.id) return next;
+        if (previous.dayNightCycle === next.dayNightCycle &&
+            previous.buildingTransparency === next.buildingTransparency &&
+            previous.locationMarker3D === next.locationMarker3D) return previous;
+        return { ...next, theme: previous.theme };
+      });
     };
     void refresh();
     const unsubscribe = subscribeToMapThemePreferences(refresh);
@@ -95,5 +101,9 @@ export function useMapFeedAppearance(appTheme: Theme, buildingsVisible: boolean)
   const style = theme === "dark" ? appearance?.theme?.dark_style : appearance?.theme?.light_style;
   const resolved = useMemo(() => resolveMapFeedStyle(theme, style, buildingsVisible),
     [theme, style, buildingsVisible]);
-  return { ...resolved, ready: appearance !== null, theme, buildingTransparency: appearance?.buildingTransparency ?? true };
+  return {
+    ...resolved, ready: appearance !== null, theme,
+    buildingTransparency: appearance?.buildingTransparency ?? true,
+    locationMarker3D: appearance?.locationMarker3D ?? false,
+  };
 }

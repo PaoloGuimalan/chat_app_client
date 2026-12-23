@@ -14,6 +14,34 @@ const row = "tw-flex tw-w-full tw-items-center tw-gap-3 tw-rounded-[var(--r-sm)]
 const action = "tw-shrink-0 tw-cursor-pointer tw-rounded-[var(--r-sm)] tw-border-0 tw-bg-transparent tw-p-2 tw-text-[var(--brand)] hover:tw-bg-[var(--surface-hover)] disabled:tw-opacity-50";
 const secondary = "tw-text-[12px] tw-text-[var(--text-2)]";
 
+function ThemeSwitch({ label, description, checked, disabled, onChange }: {
+  label: string;
+  description: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: () => void;
+}) {
+  return <div className="tw-flex tw-items-center tw-justify-between tw-gap-3">
+    <div>
+      <div className="tw-text-[14px] tw-font-semibold">{label}</div>
+      <div className={secondary}>{description}</div>
+    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-label={label}
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={onChange}
+      className="tw-relative tw-h-[22px] tw-w-10 tw-shrink-0 tw-cursor-pointer tw-rounded-full tw-border-0 tw-transition-colors disabled:tw-opacity-50"
+      style={{ background: checked ? "var(--brand)" : "var(--border-2)" }}
+    >
+      <span className="tw-absolute tw-top-0.5 tw-h-[18px] tw-w-[18px] tw-rounded-full tw-bg-white tw-transition-transform"
+        style={{ left: 2, transform: checked ? "translateX(18px)" : undefined }} />
+    </button>
+  </div>;
+}
+
 function ThemeDetails({ name, description, icon, selected = false }: {
   name: string;
   description: string;
@@ -38,6 +66,7 @@ export default function MapThemes() {
     selectedId: null,
     dayNightCycle: false,
     buildingTransparency: true,
+    locationMarker3D: false,
   });
   const [localError, setLocalError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -103,25 +132,9 @@ export default function MapThemes() {
     <div className="tw-flex tw-w-full tw-flex-col tw-gap-4 tw-text-left">
       <h2 className="tw-m-0 tw-text-[16px] tw-font-semibold">Themes</h2>
       <Card pad={12}>
-        <div className="tw-flex tw-items-center tw-justify-between tw-gap-3">
-          <div>
-            <div className="tw-text-[14px] tw-font-semibold">Day and Night cycle</div>
-            <div className={secondary}>Light from 6 AM to 6 PM local time, dark overnight.</div>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-label="Day and Night cycle"
-            aria-checked={preferences.dayNightCycle}
-            disabled={saving || saved === null}
-            onClick={() => void save({ ...preferences, dayNightCycle: !preferences.dayNightCycle })}
-            className="tw-relative tw-h-[22px] tw-w-10 tw-shrink-0 tw-cursor-pointer tw-rounded-full tw-border-0 tw-transition-colors disabled:tw-opacity-50"
-            style={{ background: preferences.dayNightCycle ? "var(--brand)" : "var(--border-2)" }}
-          >
-            <span className="tw-absolute tw-top-0.5 tw-h-[18px] tw-w-[18px] tw-rounded-full tw-bg-white tw-transition-transform"
-              style={{ left: 2, transform: preferences.dayNightCycle ? "translateX(18px)" : undefined }} />
-          </button>
-        </div>
+        <ThemeSwitch label="Day and Night cycle" description="Light from 6 AM to 6 PM local time, dark overnight."
+          checked={preferences.dayNightCycle} disabled={saving || saved === null}
+          onChange={() => void save({ ...preferences, dayNightCycle: !preferences.dayNightCycle })} />
       </Card>
       <p className={secondary + " tw-m-0"}>
         {preferences.dayNightCycle
@@ -138,6 +151,11 @@ export default function MapThemes() {
             disabled={saving || saved === null}
             onChange={(event) => void save({ ...preferences, buildingTransparency: event.target.checked })} />
         </label>
+      </Card>
+      <Card pad={12}>
+        <ThemeSwitch label="3D location marker" description="Show a floating pin above buildings in 3D."
+          checked={preferences.locationMarker3D} disabled={saving || saved === null}
+          onChange={() => void save({ ...preferences, locationMarker3D: !preferences.locationMarker3D })} />
       </Card>
       {notice && <p role="alert" className={secondary + " tw-m-0"}>{notice}</p>}
 

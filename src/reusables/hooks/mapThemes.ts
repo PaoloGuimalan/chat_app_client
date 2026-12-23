@@ -17,6 +17,7 @@ export interface MapThemePreferences {
   selectedId: number | null;
   dayNightCycle: boolean;
   buildingTransparency: boolean;
+  locationMarker3D: boolean;
 }
 
 const storage = localforage.createInstance({ name: "chatterloop", storeName: "map_themes" });
@@ -75,6 +76,7 @@ export async function readMapThemeSettings() {
       selectedId: saved.find((theme) => theme.id === preferences?.selectedId)?.id ?? null,
       dayNightCycle: preferences?.dayNightCycle === true,
       buildingTransparency: preferences?.buildingTransparency !== false,
+      locationMarker3D: preferences?.locationMarker3D === true,
     },
   };
 }
@@ -96,6 +98,7 @@ export async function readMapFeedAppearance() {
   return {
     dayNightCycle: preferences?.dayNightCycle === true,
     buildingTransparency: preferences?.buildingTransparency !== false,
+    locationMarker3D: preferences?.locationMarker3D === true,
     theme: isDownloadedTheme(saved) && saved.id === selected ? saved : null,
   };
 }
