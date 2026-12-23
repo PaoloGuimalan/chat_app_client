@@ -86,6 +86,28 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
     setNotice(message);
   }
 
+  function playNavigationCue(instruction: string) {
+    const mode = readNavigationAudio();
+    if (mode === "Voice" && window.speechSynthesis && window.SpeechSynthesisUtterance) {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(new SpeechSynthesisUtterance(instruction));
+    } else if (mode === "Tone" && window.AudioContext) {
+      try {
+        const context = audio.current ??= new AudioContext();
+        void context.resume().then(() => {
+          const note = context.createOscillator();
+          const gain = context.createGain();
+          note.frequency.value = 660;
+          gain.gain.setValueAtTime(0.16, context.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.22);
+          note.connect(gain).connect(context.destination);
+          note.start();
+          note.stop(context.currentTime + 0.24);
+        }).catch(() => undefined);
+      } catch { /* The browser can require a fresh user gesture for audio. */ }
+    }
+  }
+
   useEffect(() => {
     if (!trip || !path) return;
     const state = drift.current;
@@ -125,6 +147,7 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
       if (path.total - traveled <= 28 &&
           distance(point, path.points[path.points.length - 1]) <= Math.max(22, accuracy)) {
         finish("You’ve arrived.");
+        playNavigationCue("You’ve arrived at your destination.");
         return;
       }
       setProgress((previous) => advanced || !previous
@@ -141,25 +164,7 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
         : Math.min(500, Math.max(150, (location.speed ?? 0) * 12));
       if (meters > lead) return;
       cue.current = stepIndex;
-      const mode = readNavigationAudio();
-      if (mode === "Voice" && window.speechSynthesis && window.SpeechSynthesisUtterance) {
-        window.speechSynthesis.cancel();
-        window.speechSynthesis.speak(new SpeechSynthesisUtterance(`In ${Math.round(meters)} meters. ${step.instruction}`));
-      } else if (mode === "Tone" && window.AudioContext) {
-        try {
-          const context = audio.current ??= new AudioContext();
-          void context.resume().then(() => {
-            const note = context.createOscillator();
-            const gain = context.createGain();
-            note.frequency.value = 660;
-            gain.gain.setValueAtTime(0.16, context.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.22);
-            note.connect(gain).connect(context.destination);
-            note.start();
-            note.stop(context.currentTime + 0.24);
-          }).catch(() => undefined);
-        } catch { /* The browser can require a fresh user gesture for audio. */ }
-      }
+      playNavigationCue(`In ${Math.round(meters)} meters. ${step.instruction}`);
       return;
     }
 
