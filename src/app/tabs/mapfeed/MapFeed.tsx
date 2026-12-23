@@ -11,13 +11,14 @@ import {
   isPoint, mapRequestError, pointOf, readMapCache, searchPlaces, transports, writeMapCache,
   type Avoid, type Focus, type Place, type Point, type Route, type Transport,
 } from "./mapNavigation";
-import { drawLocation, drawRoutes, installMapLayers, pitch3D, roadPosition, screenPoint, showBuildings, showRouteOverview } from "./mapRenderer";
+import { drawLocation, drawRoutes, installMapLayers, pitch3D, roadPosition, screenPoint, showBuildings, showFlatLocation, showRouteOverview } from "./mapRenderer";
 import { useMapDirections } from "./useMapDirections";
 import { useMapFeedAppearance } from "./useMapFeedAppearance";
 import { Choice, MapControl, MapLocationOverlays, RoutePanel, Instruction } from "./MapFeedWidgets";
 import "./mapFeed.css";
 
 const initialPoint: Point = [120.9842, 14.5995];
+const pinHeadLift = 23;
 const focusLabels = { free: "Free Roam", follow: "Follow", auto: "Auto Focus" };
 const focusIcons = { free: "location_searching", follow: "my_location", auto: "center_focus_strong" };
 const focusNext: Record<Focus, Focus> = { auto: "free", free: "follow", follow: "auto" };
@@ -84,6 +85,7 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
   const popup = useRef<HTMLDivElement>(null);
   const pinMarker = useRef<HTMLButtonElement>(null);
   const selfMarker = useRef<HTMLButtonElement>(null);
+  const floatingPin = useRef<HTMLSpanElement>(null);
   const cards = useRef<HTMLDivElement>(null);
   const map = useRef<LibreMap | null>(null);
   const rendered = useRef<Point | null>(null);
@@ -145,9 +147,15 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
       }
     }
     const point = rendered.current && screenPoint(renderer, rendered.current, viewport);
+    if (floatingPin.current) {
+      floatingPin.current.hidden = !current.threeD || !current.enabled || !usable || !point?.onScreen;
+      if (!floatingPin.current.hidden && point) move(floatingPin.current, point);
+    }
     if (cards.current) {
       cards.current.hidden = !point?.onScreen || !usable || !current.enabled;
-      if (!cards.current.hidden && point) move(cards.current, point);
+      if (!cards.current.hidden && point) {
+        move(cards.current, { x: point.x, y: point.y - (current.threeD ? pinHeadLift : 0) });
+      }
     }
     if (selfMarker.current) {
       selfMarker.current.hidden = !point || point.onScreen || !usable || !current.enabled;
@@ -172,7 +180,7 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
     try {
       const renderer = new LibreMap({
         container: canvas.current, style: live.current.appearance.mapStyle, center: storedPoint,
-        zoom: 16, maxPitch: 0, attributionControl: false, renderWorldCopies: false,
+        zoom: 17, maxPitch: 0, attributionControl: false, renderWorldCopies: false,
       });
       map.current = renderer;
       appliedStyle.current = live.current.appearance.mapStyle;
@@ -250,7 +258,11 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
   useEffect(() => {
     if (map.current && styleRevision && map.current.getStyle()?.layers) {
       showBuildings(map.current, threeD, Boolean(trip) && appearance.buildingTransparency);
+      showFlatLocation(map.current, !threeD);
+      updateOverlays();
     }
+  // The overlay uses refs for the current map position.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threeD, trip, styleRevision, appearance.buildingTransparency]);
 
   useEffect(() => {
@@ -275,7 +287,7 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
     return {
       left: Math.min(showSpeed ? 124 : 20, width * 0.3),
       right: Math.min(profile ? (width < 800 ? 167 : 218) : 20, width * 0.52),
-      top: showSpeed ? 55 : 12,
+      top: (showSpeed ? 55 : 12) + (threeD ? 2 * pinHeadLift : 0),
       bottom: Math.min((profile ? 119 : 16) + guidance, height * 0.55),
     };
   }
@@ -530,7 +542,7 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
     <div className="mf-canvas" ref={canvas} />
     <MapLocationOverlays auth={auth} place={displayedPlace} navigating={Boolean(trip)} located={Boolean(location)}
       showProfile={profile} showSpeed={showSpeed} speed={location?.speed ?? null}
-      pinRef={pinMarker} selfRef={selfMarker} cardsRef={cards} onPlace={focusDestination}
+      pinRef={pinMarker} selfRef={selfMarker} floatingPinRef={floatingPin} cardsRef={cards} onPlace={focusDestination}
       onSelf={() => {
         if (!map.current || !rendered.current) return;
         resetFocus();

@@ -68,6 +68,14 @@ export function showBuildings(map: LibreMap, visible: boolean, translucent: bool
   }
 }
 
+export function showFlatLocation(map: LibreMap, visible: boolean) {
+  if (!map.getLayer(gps)) return;
+  const visibility = visible ? "visible" : "none";
+  if (map.getLayoutProperty(gps, "visibility") !== visibility) {
+    map.setLayoutProperty(gps, "visibility", visibility);
+  }
+}
+
 export function drawLocation(map: LibreMap, point: Point | null) {
   map.getSource<GeoJSONSource>(gps)?.setData({
     type: "FeatureCollection",

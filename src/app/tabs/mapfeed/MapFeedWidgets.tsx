@@ -46,11 +46,11 @@ const Profile = memo(function Profile({ auth }: { auth: AuthenticationInterface 
   </>;
 });
 
-export function MapLocationOverlays({ auth, place, navigating, located, showProfile, showSpeed, speed, pinRef, selfRef, cardsRef, onPlace, onSelf }: {
+export function MapLocationOverlays({ auth, place, navigating, located, showProfile, showSpeed, speed, pinRef, selfRef, floatingPinRef, cardsRef, onPlace, onSelf }: {
   auth: AuthenticationInterface; place: Place | null; navigating: boolean; showProfile: boolean; showSpeed: boolean;
   located: boolean;
   speed: number | null; pinRef: RefObject<HTMLButtonElement>; selfRef: RefObject<HTMLButtonElement>;
-  cardsRef: RefObject<HTMLDivElement>; onPlace: () => void; onSelf: () => void;
+  floatingPinRef: RefObject<HTMLSpanElement>; cardsRef: RefObject<HTMLDivElement>; onPlace: () => void; onSelf: () => void;
 }) {
   const avatar = getActiveAvatar(auth);
   const [profileLoaded, setProfileLoaded] = useState(false);
@@ -69,6 +69,7 @@ export function MapLocationOverlays({ auth, place, navigating, located, showProf
       <Avatar id={auth.user.userID} entityId={auth.active_entity_context?.id ?? auth.user.entity_id}
         name={avatar.name} src={avatar.src} size={32} />
     </button>
+    <span className="mf-floating-location-pin" ref={floatingPinRef} aria-hidden="true" hidden />
     <div className="mf-location-cards" ref={cardsRef} hidden>
       <div className="mf-location-speed mf-surface" data-visible={showSpeed}><span className="mf-speed-gauge" aria-hidden="true" />
         <strong>{speed != null ? Math.round(speed * 3.6) : "–"} km/h</strong></div>
