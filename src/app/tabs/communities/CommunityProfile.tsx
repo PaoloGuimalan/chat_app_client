@@ -271,6 +271,11 @@ export default function CommunityProfile({
               )}
             </div>
             <div className="cl-profile-actions">
+              {authentication.auth && community.is_member && (
+                <button className={actionClass} onClick={() =>
+                  navigate(`/${encodeURIComponent(community.slug || community.realm_id)}/map`)
+                }>Open map</button>
+              )}
               {authentication.auth &&
                 ["owner", "admin", "moderator"].includes(
                   community.my_role || "",

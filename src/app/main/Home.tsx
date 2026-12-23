@@ -44,7 +44,7 @@ import {
   conversationsetupstate,
   usersettingsstate,
 } from "../../redux/actions/states";
-import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import DesktopHome from "./DesktopHome";
 import { endSocket } from "../../reusables/hooks/sockets";
 import MapFeed from "../tabs/mapfeed/MapFeed";
@@ -125,7 +125,7 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
   }, []);
 
   const isMapFeedMobileView = useMemo(() => {
-    const isMapView = currentPathname.includes("mapfeed");
+    const isMapView = /^\/mapfeed\/?$|^\/[^/]+\/map\/?$/.test(currentPathname);
     const landscape = screensizelistener.H < 520 && screensizelistener.W <= 1000 &&
       screensizelistener.W > screensizelistener.H;
     return (isMobileView || landscape) && isMapView;
@@ -394,7 +394,7 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
       key: "map",
       icon: "map",
       label: "Map",
-      isActive: location.pathname.startsWith("/mapfeed"),
+      isActive: /^\/mapfeed\/?$|^\/[^/]+\/map\/?$/.test(location.pathname),
       onClick: () => navigate("/mapfeed"),
     },
     {
@@ -562,6 +562,9 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
                 <Route path="/explore" element={<SearchPage />} />
                 <Route path="/mapfeed" element={
                   <MapFeed locationError={mapLocationError} mobile={isMapFeedMobileView} />
+                } />
+                <Route path="/:mapHandle/map" element={
+                  <ScopedMapFeed locationError={mapLocationError} mobile={isMapFeedMobileView} />
                 } />
                 <Route path="/servers/*" element={<Servers />} />
                 <Route path="/pages/*" element={<Pages />} />
@@ -1107,6 +1110,11 @@ function MobileNav({ items }: { items: RailItem[] }) {
       })}
     </nav>
   );
+}
+
+function ScopedMapFeed(props: { locationError: string; mobile: boolean }) {
+  const { mapHandle } = useParams();
+  return <MapFeed {...props} scopeHandle={mapHandle} />;
 }
 
 export default Home;

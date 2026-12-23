@@ -1,0 +1,154 @@
+import { useEffect, useState } from "react";
+import { Point, type Map as LibreMap } from "maplibre-gl";
+import envs from "@/reusables/hooks/env_configs";
+import { firstPartyClient } from "@/reusables/hooks/requests";
+import type { Place } from "./mapNavigation";
+
+export interface ItemIcon { key: string; label: string; glyph: string; image_url: string | null }
+export interface ItemSource {
+  entity_id: string; type: string; realm_type?: string | null; handle: string; name: string;
+  avatar_url: string | null; map_path: string | null;
+  is_verified?: boolean;
+  can_create?: boolean; can_save_private?: boolean;
+}
+export type Audience = "private" | "connections" | "members";
+export interface MapItem extends Place {
+  id: string; description: string; icon_key: string; icon: ItemIcon;
+  audience: Audience; source: ItemSource; can_edit: boolean;
+}
+export interface ItemDraft extends Place {
+  id?: string; description: string; icon_key: string; audience: Audience; entity_id?: string;
+}
+interface Page<T> { results: T[]; next: string | null }
+interface Sources extends Page<ItemSource> { personal: ItemSource }
+const url = (path: string) => envs.USER_SERVICE_API + "/api/maps/" + path;
+const options = (signal?: AbortSignal) => ({
+  timeout: 15000, signal, headers: { "x-access-token": localStorage.getItem("authtoken") },
+});
+export const audienceLabel = (audience: Audience, realm: boolean) =>
+  audience === "private" ? (realm ? "Private" : "Only me") : audience === "members" ? "Members" : "Connections";
+
+export async function getItemSources(signal: AbortSignal) {
+  const results: ItemSource[] = [];
+  let page = 1;
+  while (!signal.aborted) {
+    const { data } = await firstPartyClient.get<Sources>(url("items/sources/"),
+      { ...options(signal), params: { page, page_size: 50 } });
+    results.push(...data.results);
+    if (!data.next) return { personal: data.personal, results };
+    page++;
+  }
+  throw new DOMException("Request cancelled", "AbortError");
+}
+export async function getItemIcons(signal: AbortSignal) {
+  return (await firstPartyClient.get<{ icons: ItemIcon[] }>(url("pin-icons/"), options(signal))).data.icons;
+}
+export async function getItems(filter: Record<string, string>, page: number, signal: AbortSignal) {
+  return (await firstPartyClient.get<Page<MapItem>>(url("items/"), { ...options(signal), params: { ...filter, page } })).data;
+}
+export async function saveMapItem(draft: ItemDraft, existing?: MapItem) {
+  const { name, description, address, icon_key, audience } = draft;
+  const fields = { name, description, address, icon_key, audience };
+  const response = existing
+    ? await firstPartyClient.patch<MapItem>(url("items/" + existing.id + "/"), fields, options())
+    : await firstPartyClient.post<MapItem>(url("items/"), { ...fields, id: draft.id, entity_id: draft.entity_id,
+        latitude: draft.latitude, longitude: draft.longitude }, options());
+  return response.data;
+}
+export async function deleteMapItem(item: MapItem) {
+  await firstPartyClient.delete(url("items/" + item.id + "/"), options());
+}
+export function itemError(error: unknown, fallback: string) {
+  const body = (error as { response?: { data?: Record<string, unknown> } })?.response?.data;
+  if (body && typeof body === "object") {
+    for (const value of Object.values(body)) {
+      if (typeof value === "string") return value;
+      if (Array.isArray(value) && typeof value[0] === "string") return value[0];
+    }
+  }
+  return fallback;
+}
+
+function groundFootprint(map: LibreMap, bounds: ReturnType<LibreMap["getBounds"]>) {
+  if (!map.getPitch() && !map.getBearing()) return undefined;
+  const { clientWidth: width, clientHeight: height } = map.getCanvas();
+  let top = 0;
+  if (!map.transform.isPointOnMapSurface(new Point(0, 0))) {
+    let bottom = height;
+    while (bottom - top > 1) {
+      const y = Math.floor((top + bottom) / 2);
+      if (map.transform.isPointOnMapSurface(new Point(0, y))) bottom = y;
+      else top = y;
+    }
+    top = bottom;
+  }
+  const footprint = [[0, top], [width, top], [width, height], [0, height]].map(([x, y]) => map.unproject([x, y]));
+  if (new Set(footprint.map((point) => point.toArray().join(","))).size !== 4 ||
+    footprint.some((point) => point.lat < bounds.getSouth() || point.lat > bounds.getNorth() ||
+      point.lng < bounds.getWest() || point.lng > bounds.getEast())) return undefined;
+  return JSON.stringify(footprint.map((point) => point.wrap().toArray()));
+}
+
+export function useViewportItems(map: LibreMap | null, handle: string | undefined, revision: number) {
+  const [items, setItems] = useState<MapItem[]>([]);
+  const [source, setSource] = useState<ItemSource | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    if (!map) return;
+    let timer: number | undefined;
+    let request: AbortController | undefined;
+    let last = "";
+    let disposed = false;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(async () => {
+        const bounds = map.getBounds();
+        const zoom = map.getZoom();
+        const span = bounds.getEast() - bounds.getWest();
+        const mercator = (lat: number) => Math.asinh(Math.tan(lat * Math.PI / 180)) * 180 / Math.PI;
+        const tooWide = span > .25 || mercator(bounds.getNorth()) - mercator(bounds.getSouth()) > .25;
+        if ((zoom < 15 || tooWide) && !handle) {
+          request?.abort(); last = ""; setItems([]);
+          return;
+        }
+        const params = {
+          handle, zoom: tooWide ? Math.min(zoom, 14.99) : zoom,
+          west: bounds.getSouthWest().wrap().lng, east: bounds.getNorthEast().wrap().lng,
+          south: bounds.getSouth(), north: bounds.getNorth(),
+          footprint: zoom >= 15 && !tooWide ? groundFootprint(map, bounds) : undefined,
+        };
+        if (zoom < 15 || tooWide) setItems([]);
+        const key = zoom < 15 || tooWide ? "scope" :
+          [params.west, params.east, params.south, params.north, map.getBearing(), map.getPitch()]
+            .map((v) => v.toFixed(5)).join(",");
+        if (key === last) return;
+        request?.abort();
+        const current = new AbortController();
+        request = current;
+        last = key;
+        try {
+          const { data } = await firstPartyClient.get<{ items: MapItem[]; source: ItemSource | null }>(
+            url("items/viewport/"), { ...options(current.signal), params });
+          if (disposed || current.signal.aborted) return;
+          setItems(data.items); setSource(data.source); setUnavailable(false);
+        } catch (error) {
+          if (disposed || current.signal.aborted) return;
+          last = "";
+          setItems([]);
+          setUnavailable((error as { response?: { status?: number } })?.response?.status === 404);
+        }
+      }, 320);
+    };
+    map.on("moveend", schedule);
+    map.on("resize", schedule);
+    schedule();
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      request?.abort();
+      map.off("moveend", schedule);
+      map.off("resize", schedule);
+    };
+  }, [map, handle, revision]);
+  return { items, source, unavailable };
+}

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LngLat, Map as LibreMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useDispatch, useSelector } from "react-redux";
+import { Link } from "react-router-dom";
 import { Btn, Icon, useTheme } from "@/reusables/design";
 import { persistSettings } from "@/reusables/hooks/localforagehelper";
 import type { AuthenticationInterface, ICoordinatesAnchor, IUserSettings } from "@/reusables/vars/interfaces";
@@ -15,7 +16,10 @@ import { drawLocation, drawRoutes, installMapLayers, pitch3D, roadPosition, scre
 import { useMapDirections } from "./useMapDirections";
 import { useMapFeedAppearance } from "./useMapFeedAppearance";
 import { Choice, MapControl, MapLocationOverlays, RoutePanel, Instruction } from "./MapFeedWidgets";
+import { ItemDetails, ItemPin, MapItemsPanel, PinArt, SavePlacePanel, SourceAvatar, SourceName } from "./MapItemsWidgets";
+import { useViewportItems, type MapItem } from "./mapItems";
 import "./mapFeed.css";
+import "./mapItems.css";
 
 const initialPoint: Point = [120.9842, 14.5995];
 const pinHeadLift = 23;
@@ -35,14 +39,15 @@ interface StateShape {
   usersettings: IUserSettings;
   rawcoordinates: ICoordinatesAnchor | null;
 }
-interface Props { locationError: string; mobile: boolean }
+interface Props { locationError: string; mobile: boolean; scopeHandle?: string }
 
 export default function MapFeed(props: Props) {
   const auth = useSelector((state: StateShape) => state.authentication);
-  return <MapFeedContent key={auth.user.entity_id} auth={auth} {...props} />;
+  return <MapFeedContent key={(auth.active_entity_context?.id ?? auth.user.entity_id) + ":" + (props.scopeHandle ?? "")}
+    auth={auth} {...props} />;
 }
 
-function MapFeedContent({ auth, locationError, mobile }: Props & { auth: AuthenticationInterface }) {
+function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { auth: AuthenticationInterface }) {
   const dispatch = useDispatch();
   const settings = useSelector((state: StateShape) => state.usersettings);
   const gps = useSelector((state: StateShape) => state.rawcoordinates);
@@ -75,6 +80,10 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
   const searchOpen = searching && query.trim() !== "" && !trip;
   const [styleRevision, setStyleRevision] = useState(0);
   const [mapError, setMapError] = useState("");
+  const [itemsOpen, setItemsOpen] = useState(Boolean(scopeHandle));
+  const [savingPlace, setSavingPlace] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<MapItem>();
+  const [itemRevision, setItemRevision] = useState(0);
   const [, resized] = useState(0);
 
   const root = useRef<HTMLDivElement>(null);
@@ -89,6 +98,17 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
   const floatingPin = useRef<HTMLSpanElement>(null);
   const cards = useRef<HTMLDivElement>(null);
   const map = useRef<LibreMap | null>(null);
+  const itemMarkers = useRef<HTMLDivElement>(null);
+  const savePanel = useRef<HTMLElement>(null);
+  const viewportItems = useViewportItems(styleRevision ? map.current : null, scopeHandle, itemRevision);
+  const pins = useMemo(() => {
+    const pins = new Map(viewportItems.items.map((item) => [item.id, item]));
+    if (selectedItem && displayedPlace) {
+      if (trip) pins.delete(selectedItem.id);
+      else pins.set(selectedItem.id, selectedItem);
+    }
+    return pins;
+  }, [viewportItems.items, selectedItem, displayedPlace, trip]);
   const rendered = useRef<Point | null>(null);
   const animation = useRef(0);
   const cameraGesture = useRef(false);
@@ -102,8 +122,9 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
   }, [account]);
   const drawnRoutes = useMemo(() => trip ? [trip.route] : routes, [trip, routes]);
   const traveled = useMemo(() => progress && path ? [...path.points.slice(0, progress.index + 1), progress.point] : undefined, [path, progress]);
-  const live = useRef({ focus, inspecting, enabled, threeD, displayedPlace, profile, showSpeed, trip, appearance, mobile });
-  live.current = { focus, inspecting, enabled, threeD, displayedPlace, profile, showSpeed, trip, appearance, mobile };
+  const markerPlace = selectedItem && !trip ? null : displayedPlace;
+  const live = useRef({ focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins });
+  live.current = { focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins };
 
   function save(update: Partial<IUserSettings["map_feed_access"]>) {
     const next = { ...settings, map_feed_access: { ...settings.map_feed_access, ...update } };
@@ -120,10 +141,22 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
   }
 
   function selectPlace(place: Place) {
+    setSelectedItem(undefined);
+    setItemsOpen(false);
+    setSavingPlace(false);
     setSearching(false);
     setMenu(null);
     setQuery(place.dropped ? "" : place.name);
     nav.selectPlace(place);
+  }
+  function selectItem(item: MapItem) {
+    setSelectedItem(item);
+    setItemsOpen(false);
+    setSavingPlace(false);
+    setSearching(false);
+    setMenu(null);
+    setQuery("");
+    nav.selectPlace(item);
   }
   const selectPlaceRef = useRef(selectPlace);
   selectPlaceRef.current = selectPlace;
@@ -133,16 +166,24 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
     if (!renderer || !root.current) return;
     const current = live.current;
     const { clientWidth: width, clientHeight: height } = root.current;
-    const sheet = current.mobile && !compactLandscape() ? panel.current?.offsetHeight ?? 0 : 0;
+    const sheet = current.mobile && !compactLandscape() ? (savePanel.current ?? panel.current)?.offsetHeight ?? 0 : 0;
     const viewport = { left: 25, right: width - 26, top: Math.min(height * 0.31, (tools.current?.offsetHeight ?? 0) + 35), bottom: height - sheet - 24 };
     const usable = viewport.bottom > viewport.top;
     const move = (element: HTMLElement, point: { x: number; y: number }) => {
       element.style.transform = "translate3d(" + point.x + "px," + point.y + "px,0)";
     };
+    if (itemMarkers.current) for (const element of Array.from(itemMarkers.current.children)) {
+      const marker = element as HTMLButtonElement;
+      const item = current.pins.get(marker.dataset.item ?? "");
+      if (!item) continue;
+      const point = screenPoint(renderer, pointOf(item), { left: 0, right: width, top: 0, bottom: height });
+      marker.hidden = !point.onScreen;
+      if (point.onScreen) move(marker, point);
+    }
     if (pinMarker.current) {
-      pinMarker.current.hidden = !current.displayedPlace || !usable;
-      if (current.displayedPlace && usable) {
-        const point = screenPoint(renderer, pointOf(current.displayedPlace), viewport);
+      pinMarker.current.hidden = !current.markerPlace || !usable;
+      if (current.markerPlace && usable) {
+        const point = screenPoint(renderer, pointOf(current.markerPlace), viewport);
         pinMarker.current.dataset.edge = String(!point.onScreen);
         move(pinMarker.current, point);
       }
@@ -164,6 +205,10 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
       if (!selfMarker.current.hidden && point) move(selfMarker.current, point);
     }
   }
+
+  useLayoutEffect(() => {
+    updateOverlays();
+  });
 
   function openPin(latitude: number, longitude: number, point?: { x: number; y: number }) {
     const { lat, lng } = new LngLat(longitude, latitude).wrap();
@@ -362,7 +407,7 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
       left: Math.min(sideSheet && route ? (panel.current?.offsetWidth ?? 0) + 25 : 28, width * 0.53),
       right: Math.min((controls.current?.offsetWidth ?? 40) + 21, width * 0.22),
       top: Math.min((tools.current?.offsetHeight ?? 42) + 24, height * 0.31),
-      bottom: Math.min((sideSheet ? 0 : panel.current?.offsetHeight ?? 0) + 24, height * 0.44),
+      bottom: Math.min((sideSheet ? 0 : (savePanel.current ?? panel.current)?.offsetHeight ?? 0) + 24, height * 0.44),
     };
   }
 
@@ -454,13 +499,14 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
   useLayoutEffect(() => {
     const observer = new ResizeObserver(() => {
       if (root.current) {
-        root.current.style.setProperty("--mf-panel", (panel.current?.offsetHeight ?? 0) + "px");
+        root.current.style.setProperty("--mf-panel", ((mobile ? savePanel.current : null)?.offsetHeight ?? panel.current?.offsetHeight ?? 0) + "px");
       }
       updateOverlays();
       resized((value) => value + 1);
     });
     if (root.current) observer.observe(root.current);
     if (panel.current) observer.observe(panel.current);
+    if (savePanel.current) observer.observe(savePanel.current);
     const viewport = window.visualViewport;
     const reposition = () => resized((value) => value + 1);
     viewport?.addEventListener("resize", reposition);
@@ -470,7 +516,7 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
     };
   // Observe the sheet only while it is part of the displayed layout.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchOpen, Boolean(displayedPlace), Boolean(trip), mobile]);
+  }, [searchOpen, Boolean(displayedPlace), Boolean(trip), mobile, itemsOpen, savingPlace]);
 
   useLayoutEffect(() => {
     if (!popup.current || !root.current) return;
@@ -536,13 +582,23 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
     setMenu((previous) => previous?.kind === kind ? null : { kind, anchor });
   }
   const locationStatus = locationError || (enabled && !location ? "Finding your location…" : "");
-  const displayStatus = mapError || nav.notice || locationStatus;
+  const displayStatus = mapError || (viewportItems.unavailable ? "This map is unavailable." : "") || nav.notice || locationStatus;
   const availableAvoid: Avoid[] = mode === "drive" ? ["tolls", "ferries", "highways"] : ["ferries"];
+  const routePanelVisible = (!searchOpen || !mobile) && (!itemsOpen || Boolean(trip)) && !(savingPlace && mobile);
+  const listVisible = itemsOpen && !trip && !savingPlace && (!searchOpen || !mobile);
+  const showSave = savingPlace && displayedPlace && !trip && (!searchOpen || !mobile);
 
   return <div className="mf-root cl-redesign" data-theme={appearance.theme} data-mobile={mobile}
-    data-sheet={Boolean(displayedPlace && (!searchOpen || !mobile))} ref={root} aria-label="Map Feed">
+    data-sheet={Boolean((displayedPlace && routePanelVisible) || listVisible || showSave)} ref={root} aria-label="Map Feed">
     <div className="mf-canvas" ref={canvas} />
-    <MapLocationOverlays auth={auth} place={displayedPlace} navigating={Boolean(trip)} located={Boolean(location)}
+    <div className="mf-item-markers" ref={itemMarkers}>
+      {Array.from(pins.values()).map((item) => <ItemPin key={item.id} item={item}
+        selected={item.id === selectedItem?.id && Boolean(displayedPlace)} onClick={() => {
+          if (selectedItem?.id === item.id && displayedPlace) focusDestination();
+          else if (!trip) selectItem(item);
+        }} />)}
+    </div>
+    <MapLocationOverlays auth={auth} place={markerPlace} navigating={Boolean(trip)} located={Boolean(location)}
       showProfile={profile} showSpeed={showSpeed} speed={location?.speed ?? null}
       pinRef={pinMarker} selfRef={selfMarker} floatingPinRef={floatingPin} cardsRef={cards} onPlace={focusDestination}
       onSelf={() => {
@@ -583,15 +639,46 @@ function MapFeedContent({ auth, locationError, mobile }: Props & { auth: Authent
         onClick={() => { setProfile(!profile); writeMapCache("chatterloop:map-profile", !profile); }} />
       {driving && <MapControl icon="speed" label={speed ? "Hide speed" : "Show speed"} active={speed}
         onClick={() => { setSpeed(!speed); save({ toggleSpeed: !speed }); }} />}
+      {!trip && <MapControl icon="bookmarks" label="Map Items" active={itemsOpen} onClick={() => {
+        setItemsOpen(!itemsOpen); setSavingPlace(false); setSearching(false); setMenu(null);
+      }} />}
     </div>
     {displayStatus && <div className="mf-status mf-surface" role="status">{displayStatus}</div>}
-    {(!searchOpen || !mobile) && <RoutePanel nav={nav} panelRef={panel} mode={mode} driving={driving}
+    {routePanelVisible && <RoutePanel nav={nav} panelRef={panel} mode={mode} driving={driving}
       avoid={trip?.avoid ?? avoid} locationEnabled={enabled} hasLocation={Boolean(location)} locationError={locationError}
       optionsOpen={menu?.kind === "options"} onOptions={(event) => openMenu("options", event.currentTarget)}
-      onClose={() => { setMenu(null); nav.selectPlace(null); setQuery(""); }} onEnableLocation={() => save({ enable_location: true })}
+      onClose={() => { setMenu(null); setSavingPlace(false); setSelectedItem(undefined); nav.selectPlace(null); setQuery(""); }}
+      itemDetails={selectedItem && <ItemDetails item={selectedItem} />}
+      itemIcon={selectedItem ? <PinArt icon={selectedItem.icon} /> : <Icon n={displayedPlace?.dropped ? "push_pin" : "flag"} s={19} />}
+      hideDestinationActions={savingPlace}
+      onSavePlace={(!selectedItem || selectedItem.can_edit) ? () => { setMenu(null); setSavingPlace(true); } : undefined}
+      savePlaceLabel={selectedItem ? "Edit place" : "Save place"} onEnableLocation={() => save({ enable_location: true })}
       onTransport={selectTransport} onOverview={(index) => selected === index ? fit(routes[index]) : nav.setSelected(index)}
       onDirections={() => { nav.setOptions({ transport, avoid }); nav.setPreview(true); }}
       onStart={() => { resetFocus(); nav.start(); }} onEnd={() => { nav.finish(); setQuery(""); }} />}
+    {listVisible && <MapItemsPanel handle={scopeHandle} source={viewportItems.source} panelRef={panel}
+      revision={itemRevision} selected={selectedItem?.id} onSelect={selectItem} onClose={() => setItemsOpen(false)}
+      onAddPin={() => {
+        if (!map.current) return;
+        const { lat, lng } = map.current.getCenter();
+        openPin(lat, lng);
+        setSavingPlace(true);
+      }} />}
+    {scopeHandle && !displayedPlace && !listVisible && !searchOpen &&
+      <section className="mf-details mf-surface mf-scope-summary">
+        <header>{viewportItems.source ? <SourceAvatar source={viewportItems.source} size={36} /> :
+          <span className="mf-choice-icon"><Icon n="map" s={20} /></span>}
+          <div><h2>{viewportItems.source ? <SourceName source={viewportItems.source} /> : scopeHandle}</h2><small>Map · @{scopeHandle}</small></div>
+          <Link className="mf-mini" to="/mapfeed" aria-label="Back to Map Feed" title="Back to Map Feed"><Icon n="arrow_back" s={18} /></Link>
+        </header>
+      </section>}
+    {showSave && <SavePlacePanel place={displayedPlace} existing={selectedItem} handle={scopeHandle} panelRef={savePanel}
+      onClose={() => setSavingPlace(false)}
+      onSaved={(item) => { setItemRevision((value) => value + 1); selectItem(item); }}
+      onDeleted={() => {
+        setSelectedItem(undefined); setSavingPlace(false); nav.selectPlace(null); setQuery("");
+        setItemRevision((value) => value + 1); setItemsOpen(true);
+      }} />}
 
     <div className="mf-info"><MapControl icon="info_outline" label="Map information"
       onClick={(event) => openMenu("info", event.currentTarget)} /></div>

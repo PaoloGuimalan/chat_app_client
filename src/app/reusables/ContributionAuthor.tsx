@@ -1,5 +1,5 @@
 import type { IFlexibleEntity } from "@/reusables/vars/interfaces";
-import { Avatar } from "@/reusables/design";
+import { Avatar, BotFlag, PageFlag } from "@/reusables/design";
 import { RiVerifiedBadgeFill } from "react-icons/ri";
 import CommunityName from "./CommunityName";
 
@@ -57,13 +57,13 @@ export function ContributionAvatar({
   );
 }
 
-export function ContributionName({ entity }: { entity: IFlexibleEntity | null }) {
+export function ContributionName({ entity, label }: { entity: IFlexibleEntity | null; label?: string }) {
   if (!entity) return <>Anonymous member</>;
   const details = entity.details;
   if (entity.type === "realm" && details.type === "community") {
     return (
       <CommunityName
-        community={{ name: details.name || "Community", is_verified: details.is_verified }}
+        community={{ name: label ?? (details.name || "Community"), is_verified: details.is_verified }}
         compact
       />
     );
@@ -71,17 +71,19 @@ export function ContributionName({ entity }: { entity: IFlexibleEntity | null })
   return (
     <span className="tw-inline-flex tw-items-center tw-gap-[4px] tw-align-baseline">
       <span>
-        {entity.type === "user" ? (
+        {label ?? (entity.type === "user" ? (
           <>
             {details.first_name}
             {details.middle_name && details.middle_name !== "N/A" ? ` ${details.middle_name}` : ""}{" "}
             {details.last_name}
           </>
-        ) : details.name}
+        ) : details.name)}
       </span>
       {(entity.type === "user" ? details.is_badged : details.is_verified) && (
-        <RiVerifiedBadgeFill size={16} color="var(--brand)" className="tw-shrink-0"/>
+        <RiVerifiedBadgeFill size={16} color="var(--brand)" className="tw-shrink-0" role="img" aria-label="Verified" />
       )}
+      {entity.type === "realm" && <PageFlag realmType={details.type} />}
+      <BotFlag type={entity.type} />
     </span>
   );
 }

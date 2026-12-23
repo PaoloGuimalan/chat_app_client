@@ -91,6 +91,7 @@ export function Instruction({ nav }: { nav: ReturnType<typeof useMapDirections> 
 
 export function RoutePanel({ nav, panelRef, mode, driving, avoid, locationEnabled, hasLocation, locationError,
   onOptions, optionsOpen, onClose, onEnableLocation, onTransport, onOverview, onDirections, onStart, onEnd,
+  itemDetails, itemIcon, onSavePlace, savePlaceLabel, hideDestinationActions,
 }: {
   nav: ReturnType<typeof useMapDirections>; panelRef: RefObject<HTMLElement>;
   mode: Transport; driving: boolean; avoid: Avoid[];
@@ -98,6 +99,8 @@ export function RoutePanel({ nav, panelRef, mode, driving, avoid, locationEnable
   onOptions: (event: MouseEvent<HTMLButtonElement>) => void; optionsOpen: boolean;
   onClose: () => void; onEnableLocation: () => void; onTransport: (transport: Transport) => void;
   onOverview: (index: number) => void; onDirections: () => void; onStart: () => void; onEnd: () => void;
+  itemDetails?: ReactNode; itemIcon?: ReactNode; onSavePlace?: () => void; savePlaceLabel?: string;
+  hideDestinationActions?: boolean;
 }) {
   const { trip, displayedPlace, path, progress, preview, routes, selected } = nav;
   if (!displayedPlace) return null;
@@ -106,6 +109,7 @@ export function RoutePanel({ nav, panelRef, mode, driving, avoid, locationEnable
     aria-label={trip ? "Navigation" : preview ? "Directions" : "Destination"}>
     <div className="mf-sheet-handle" aria-hidden="true" />
     <header>
+      {!preview && !trip && itemIcon && <span className="mf-choice-icon">{itemIcon}</span>}
       <div><h2>{displayedPlace.name}</h2><small>{trip ? transports[mode].label
         : preview ? transports[mode].label + " · From your location" : displayedPlace.address}</small></div>
       {preview && !trip && <button type="button" className="mf-mini" title="Route options" aria-label="Route options"
@@ -137,6 +141,13 @@ export function RoutePanel({ nav, panelRef, mode, driving, avoid, locationEnable
           </button>)}</div>
           <Btn type="button" iconL="near_me" block size="lg" onClick={onStart}>Start</Btn>
         </>}
-    </> : <Btn type="button" iconL="directions" block size="lg" onClick={onDirections}>Directions</Btn>}
+    </> : <>
+      {itemDetails}
+      {!hideDestinationActions && <div className="mf-item-actions">
+        <Btn type="button" iconL="directions" block size="lg" onClick={onDirections}>Directions</Btn>
+        {onSavePlace && <Btn type="button" iconL={savePlaceLabel === "Edit place" ? "bookmark" : "bookmark_border"}
+          variant="soft" block size="lg" onClick={onSavePlace}>{savePlaceLabel ?? "Save place"}</Btn>}
+      </div>}
+    </>}
   </section>;
 }
