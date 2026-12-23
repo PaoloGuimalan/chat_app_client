@@ -108,7 +108,7 @@ export function MapItemsPanel({ handle, source, panelRef, revision, selected, on
   }
   const scopedIdentity = source ?? sources.find((item) => item.handle === handle);
   const chosenIdentity = sources.find((item) => item.entity_id === group);
-  const title = group === "mine" ? "Your Places" : group === "shared" ? "Shared with you" : "Joined realms";
+  const title = group === "mine" ? "Your Places" : group === "shared" ? "Shared with you" : "Joined communities";
   const canCreate = Boolean(handle && sources.some((item) => item.handle === handle && item.can_create));
 
   return <section className="mf-details mf-surface mf-items-list" ref={panelRef} aria-label="Map Items">
@@ -131,10 +131,10 @@ export function MapItemsPanel({ handle, source, panelRef, revision, selected, on
             <Icon n="person" s={17} /><span>Your Places</span>
           </button>
           <button type="button" aria-pressed={group === "shared"} onClick={() => select("shared")}><Icon n="group" s={17} /><span>Shared with you</span></button>
-          {sources.length > 0 && <small>Joined realms</small>}
+          {sources.length > 0 && <small>Joined communities</small>}
           {sources.map((value) => <button type="button" key={value.entity_id} aria-pressed={group === value.entity_id}
             onClick={() => select(value.entity_id)}><SourceAvatar source={value} /><SourceName source={value} /></button>)}
-          {sourceError && <button type="button" onClick={() => setSourceRetry((value) => value + 1)}>Retry loading realms</button>}
+          {sourceError && <button type="button" onClick={() => setSourceRetry((value) => value + 1)}>Retry loading communities</button>}
         </div>}
       </div>}
     </div><button type="button" className="mf-mini" aria-label="Close Map Items" onClick={onClose}><Icon n="close" s={18} /></button></header>
