@@ -46,7 +46,7 @@ export function SourceName({ source, label }: { source: ItemSource; label?: stri
 
 export function ItemPin({ item, selected, onClick }: { item: MapItem; selected: boolean; onClick: () => void }) {
   const showOwnerAvatar = item.source.type === "realm" ||
-    (item.source.type === "user" && item.audience === "connections");
+    (item.source.type === "user" && item.audience === "connections" && !item.can_edit);
   const realmType = item.source.type === "realm" ? item.source.realm_type : null;
   const realmLabel = realmType === "community" ? "Community" : realmType === "page" ? "Page" : null;
   const label = realmLabel ? `${item.name} · ${realmLabel}` : item.name;
