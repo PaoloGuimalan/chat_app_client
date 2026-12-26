@@ -298,6 +298,7 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
   }, [existing, handle, retry]);
   const source = existing?.source ?? sources.find((value) => value.entity_id === owner);
   const realm = source?.type === "realm";
+  const allowedPriority = realm && priority === "main" ? "high" : priority;
   const choices: Audience[] = realm
     ? (existing || source.can_save_private ? ["members", "private"] : ["members"])
     : ["private", "connections"];
@@ -310,7 +311,7 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
     try {
       const item = await saveMapItem({ id: uuid.current, entity_id: owner || undefined, name: name.trim(), description: description.trim(),
         address: existing?.address ?? (place.dropped ? "" : place.address.slice(0, 500)), latitude: place.latitude, longitude: place.longitude,
-        icon_key: icon, audience, priority }, existing);
+        icon_key: icon, audience, priority: allowedPriority }, existing);
       onSaved(item);
     } catch (reason) {
       setError(itemError(reason, "Couldn’t save this place."));
@@ -326,7 +327,11 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
     {!ready && (error ? <><p role="alert">{error}</p><Btn type="button" variant="outline" onClick={() => setRetry((value) => value + 1)}>Try again</Btn></> : <Skeleton />)}
     {ready && <form onSubmit={submit}>
       <SaveTarget personal={personal} sources={sources} source={source} locked={Boolean(existing)} busy={busy}
-        onChange={(id) => { setOwner(id); setAudience(id ? "members" : "private"); }} />
+        onChange={(id) => {
+          setOwner(id);
+          setAudience(id ? "members" : "private");
+          if (id && priority === "main") setPriority("high");
+        }} />
       <label>Name<input value={name} maxLength={120} placeholder="Name this place" required
         onChange={(event) => setName(event.target.value)} disabled={busy} /></label>
       <label><span>Description <small className="mf-optional">Optional</small></span><textarea value={description} maxLength={1000} rows={2} placeholder="Add a note"
@@ -337,9 +342,9 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
             aria-pressed={icon === value.key} onClick={() => setIcon(value.key)}><PinArt icon={value} /></button>)}
       </div></fieldset>
       <div className="mf-save-field"><span>Priority</span>
-        <SavePicker label="Priority" disabled={busy} value={priority} onChange={setPriority}
-          selection={<span className="mf-target-label">{priorityLabel(priority)}</span>}
-          options={itemPriorities.map((value) =>
+        <SavePicker label="Priority" disabled={busy} value={allowedPriority} onChange={setPriority}
+          selection={<span className="mf-target-label">{priorityLabel(allowedPriority)}</span>}
+          options={itemPriorities.filter((value) => !realm || value !== "main").map((value) =>
             ({ value, title: priorityLabel(value), detail: priorityDetails[value], disabled: value === "scheduled" }))} />
       </div>
       <div className="mf-save-field"><span>Audience</span>

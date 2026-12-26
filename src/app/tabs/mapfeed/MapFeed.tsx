@@ -178,7 +178,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
       const marker = element as HTMLButtonElement;
       const item = current.pins.get(marker.dataset.item ?? "");
       if (!item) continue;
-      const showAtEdge = item.priority === "main" || current.selectedItem?.id === item.id;
+      const showAtEdge = (item.priority === "main" && item.source.type === "user") || current.selectedItem?.id === item.id;
       const point = screenPoint(renderer, pointOf(item), showAtEdge && usable ? viewport : mapBounds);
       const edge = !point.onScreen && showAtEdge && usable;
       marker.hidden = !Number.isFinite(point.x) || !Number.isFinite(point.y) || (!point.onScreen && !edge);
@@ -323,8 +323,8 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   }, [threeD, showFloatingPin, trip, styleRevision, appearance.buildingTransparency]);
 
   useEffect(() => {
-    if (map.current) drawRoutes(map.current, drawnRoutes, trip ? 0 : selected, traveled, trip?.transport === "walk");
-  }, [drawnRoutes, selected, styleRevision, traveled, trip]);
+    if (map.current) drawRoutes(map.current, drawnRoutes, trip ? 0 : selected, traveled, mode === "walk" || mode === "hike");
+  }, [drawnRoutes, selected, styleRevision, traveled, trip, mode]);
 
   useEffect(() => {
     const renderer = map.current;
