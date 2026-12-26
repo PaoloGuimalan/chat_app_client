@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { Avatar, Btn, Icon } from "@/reusables/design";
 import { ContributionName } from "@/app/reusables/ContributionAuthor";
 import { Link } from "react-router-dom";
 import {
-  audienceLabel, deleteMapItem, getItemIcons, getItemSources, getItems, itemError, saveMapItem,
-  type Audience, type ItemIcon, type ItemSource, type MapItem,
+  audienceLabel, deleteMapItem, getItemIcons, getItemSources, getItems, itemError, itemPriorities, priorityLabel, saveMapItem,
+  type Audience, type ItemIcon, type ItemPriority, type ItemSource, type MapItem,
 } from "./mapItems";
 import type { Place } from "./mapNavigation";
 
@@ -159,16 +160,9 @@ function SaveTarget({ personal, sources, source, locked, busy, onChange }: {
   personal?: ItemSource; sources: ItemSource[]; source?: ItemSource; locked: boolean;
   busy: boolean; onChange: (id: string) => void;
 }) {
-  const picker = useRef<HTMLDetailsElement>(null);
   const target = source ?? (personal?.can_create ? personal : undefined);
   const label = target?.type === "user" ? "Your map" : undefined;
-  useEffect(() => {
-    const close = (event: PointerEvent) => {
-      if (picker.current?.open && !picker.current.contains(event.target as Node)) picker.current.open = false;
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, []);
+  const options = [...(personal?.can_create ? [personal] : []), ...sources];
   const selection = <>
     {target ? <SourceAvatar source={target} size={32} /> : <span className="mf-choice-icon"><Icon n="map" s={18} /></span>}
     <span className="mf-target-label"><small>Save to</small>
@@ -176,33 +170,95 @@ function SaveTarget({ personal, sources, source, locked, busy, onChange }: {
   </>;
   if (locked) return <div className="mf-item-target">{selection}</div>;
 
-  return <details ref={picker} className="mf-target-picker" onKeyDown={(event) => {
-    if (event.key === "Escape" && picker.current?.open) {
-      event.stopPropagation();
-      picker.current.open = false;
-      picker.current.querySelector("summary")?.focus();
-    }
-  }}>
-    <summary className="mf-item-target" aria-disabled={busy} onClick={(event) => {
-      if (busy) event.preventDefault();
-    }}>{selection}<Icon n="keyboard_arrow_down" s={17} /></summary>
-    <div className="mf-group-menu mf-surface" aria-label="Maps to save to">
-      {[...(personal?.can_create ? [personal] : []), ...sources].map((value) => (
-        <button key={value.entity_id} type="button" disabled={busy} aria-pressed={target?.entity_id === value.entity_id}
-          onClick={() => {
-            onChange(value.type === "user" ? "" : value.entity_id);
-            if (picker.current) {
-              picker.current.open = false;
-              picker.current.querySelector("summary")?.focus();
-            }
-          }}>
-          <SourceAvatar source={value} />
-          <SourceName source={value} label={value.type === "user" ? "Your map" : undefined} />
-        </button>
-      ))}
-    </div>
-  </details>;
+  return <SavePicker label="Save to" selection={selection} disabled={busy} value={target?.entity_id}
+    options={options.map((item) => ({
+      value: item.entity_id, leading: <SourceAvatar source={item} />,
+      title: <SourceName source={item} label={item.type === "user" ? "Your map" : undefined} />,
+      detail: item.type === "user" ? "Personal map" : "Community map",
+    }))}
+    onChange={(id) => onChange(id === personal?.entity_id ? "" : id)} />;
 }
+
+function SavePicker<T extends string>({ label, selection, disabled, value, options, onChange }: {
+  label: string; selection: ReactNode; disabled: boolean; value?: T; onChange: (value: T) => void;
+  options: { value: T; title: ReactNode; detail: string; leading?: ReactNode; disabled?: boolean }[];
+}) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const root = open ? trigger.current?.closest<HTMLElement>(".mf-root") : null;
+
+  useLayoutEffect(() => {
+    const menu = popup.current;
+    const button = trigger.current;
+    if (!root || !menu || !button) return;
+    const map = root.getBoundingClientRect();
+    const anchor = button.getBoundingClientRect();
+    const margin = 8;
+    const gap = 5;
+    const below = map.bottom - anchor.bottom - gap - margin;
+    const above = anchor.top - map.top - gap - margin;
+    const width = Math.min(anchor.width, map.width - margin * 2);
+    menu.style.width = width + "px";
+    menu.style.left = Math.max(margin, Math.min(anchor.left - map.left, map.width - width - margin)) + "px";
+    const opensAbove = menu.scrollHeight > below && above > below;
+    menu.style.maxHeight = Math.max(0, Math.min(270, opensAbove ? above : below)) + "px";
+    if (opensAbove) menu.style.bottom = map.bottom - anchor.top + gap + "px";
+    else menu.style.top = anchor.bottom - map.top + gap + "px";
+    (menu.querySelector<HTMLButtonElement>("[aria-pressed=true]:enabled") ??
+      menu.querySelector<HTMLButtonElement>("button:enabled"))?.focus({ preventScroll: true });
+
+    const handlePointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!menu.contains(target) && !button.contains(target)) setOpen(false);
+    };
+    const close = () => setOpen(false);
+    const handleScroll = (event: Event) => {
+      if (!menu.contains(event.target as Node)) close();
+    };
+    document.addEventListener("pointerdown", handlePointer);
+    document.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointer);
+      document.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [root]);
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+  return <>
+    <button ref={trigger} className="mf-item-target" type="button" disabled={disabled || !options.length}
+      aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined}
+      onClick={() => setOpen(!open)}>{selection}<Icon n="keyboard_arrow_down" s={17} /></button>
+    {root && createPortal(<div id={id} ref={popup} className="mf-save-picker-menu mf-popover mf-surface"
+      role="group" aria-label={label} onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          close();
+        }
+      }}>
+      {options.map((option) => <button key={option.value} className="mf-choice" type="button"
+        disabled={option.disabled || disabled} aria-pressed={option.value === value}
+        onClick={() => { onChange(option.value); close(); }}>
+        {option.leading}<span className="mf-choice-copy"><strong>{option.title}</strong><small>{option.detail}</small></span>
+        {option.value === value && <Icon n="check_circle" s={17} />}
+      </button>)}
+    </div>, root)}
+  </>;
+}
+
+const priorityDetails: Record<ItemPriority, string> = {
+  main: "Visible at any zoom, with an edge marker when off-screen.",
+  high: "Visible at any zoom while this place is in view.",
+  scheduled: "Coming soon.",
+  low: "Uses the usual map visibility.",
+};
+const audienceIcon = { private: "lock_outline", connections: "people_outline", members: "groups" };
 
 export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onSaved, onDeleted }: {
   place: Place; existing?: MapItem; handle?: string; panelRef: RefObject<HTMLElement>;
@@ -217,6 +273,7 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
   const [description, setDescription] = useState(existing?.description ?? "");
   const [icon, setIcon] = useState(existing?.icon_key ?? "pin");
   const [audience, setAudience] = useState<Audience>(existing?.audience ?? "private");
+  const [priority, setPriority] = useState<ItemPriority>(existing?.priority ?? "low");
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -253,7 +310,7 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
     try {
       const item = await saveMapItem({ id: uuid.current, entity_id: owner || undefined, name: name.trim(), description: description.trim(),
         address: existing?.address ?? (place.dropped ? "" : place.address.slice(0, 500)), latitude: place.latitude, longitude: place.longitude,
-        icon_key: icon, audience }, existing);
+        icon_key: icon, audience, priority }, existing);
       onSaved(item);
     } catch (reason) {
       setError(itemError(reason, "Couldn’t save this place."));
@@ -279,10 +336,21 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
           <button key={value.key} type="button" aria-label={value.label} title={value.label} disabled={busy}
             aria-pressed={icon === value.key} onClick={() => setIcon(value.key)}><PinArt icon={value} /></button>)}
       </div></fieldset>
-      <label>Audience<span className="mf-audience"><Icon n={audience === "private" ? "lock" : "groups"} s={18} />
-        <select value={audience} disabled={busy} onChange={(event) => setAudience(event.target.value as Audience)}>
-          {choices.map((value) => <option key={value} value={value}>{audienceLabel(value, Boolean(realm))}</option>)}
-        </select></span></label>
+      <div className="mf-save-field"><span>Priority</span>
+        <SavePicker label="Priority" disabled={busy} value={priority} onChange={setPriority}
+          selection={<span className="mf-target-label">{priorityLabel(priority)}</span>}
+          options={itemPriorities.map((value) =>
+            ({ value, title: priorityLabel(value), detail: priorityDetails[value], disabled: value === "scheduled" }))} />
+      </div>
+      <div className="mf-save-field"><span>Audience</span>
+        <SavePicker label="Audience" disabled={busy} value={audience} onChange={setAudience}
+          selection={<><Icon n={audienceIcon[audience]} s={18} /><span className="mf-target-label">{audienceLabel(audience, Boolean(realm))}</span></>}
+          options={choices.map((value) => ({
+            value, title: audienceLabel(value, Boolean(realm)), leading: <Icon n={audienceIcon[value]} s={18} />,
+            detail: value === "members" ? "Visible to members of this community." : value === "connections"
+              ? "Visible to your connections." : realm ? "Visible to community owners and admins." : "Only you can see this place.",
+          }))} />
+      </div>
       {error && <p role="alert">{error}</p>}
       <Btn type="submit" block disabled={busy || !name.trim() || (!existing && !owner && !personal?.can_create)}
         iconL="bookmark">{busy ? "Working…" : existing ? "Save changes" : "Save place"}</Btn>

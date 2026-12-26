@@ -1,4 +1,4 @@
-import { LngLat, LngLatBounds, type GeoJSONSource, type Map as LibreMap } from "maplibre-gl";
+import { LngLat, LngLatBounds, type GeoJSONSource, type LineLayerSpecification, type Map as LibreMap } from "maplibre-gl";
 import type { ICoordinatesAnchor } from "@/reusables/vars/interfaces";
 import { mapFeedBuildingTiles } from "./useMapFeedAppearance";
 import { angleDelta, clamp, isPoint, nearestSegment, pointOf, type Point, type Route } from "./mapNavigation";
@@ -43,14 +43,21 @@ export function installMapLayers(map: LibreMap, dark: boolean, themeBuildings: b
     },
   }, buildings[0]?.id);
   map.addSource(paths, { type: "geojson", data: { ...featureCollection, features: [] } });
-  map.addLayer({
+  const routeLayer: LineLayerSpecification = {
     id: paths, type: "line", source: paths,
+    filter: ["==", ["get", "dotted"], false],
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
       "line-color": ["match", ["get", "kind"], "selected", "#1679ed", "traveled", "#95bdef", "#79a5db"],
       "line-opacity": ["match", ["get", "kind"], "selected", 1, "traveled", 0.68, 0.64],
       "line-width": ["match", ["get", "kind"], "selected", 6, "traveled", 6, 4],
     },
+  };
+  map.addLayer(routeLayer, firstLabel ?? gps);
+  map.addLayer({
+    ...routeLayer, id: paths + "-walking",
+    filter: ["==", ["get", "dotted"], true],
+    paint: { ...routeLayer.paint, "line-dasharray": [0.1, 2] },
   }, firstLabel ?? gps);
 }
 
@@ -83,9 +90,9 @@ export function drawLocation(map: LibreMap, point: Point | null) {
   });
 }
 
-export function drawRoutes(map: LibreMap, routes: Route[], selected: number, traveled?: Point[]) {
+export function drawRoutes(map: LibreMap, routes: Route[], selected: number, traveled?: Point[], dotted = false) {
   const feature = (coordinates: Point[], kind: string) => ({
-    type: "Feature" as const, geometry: { type: "LineString" as const, coordinates }, properties: { kind },
+    type: "Feature" as const, geometry: { type: "LineString" as const, coordinates }, properties: { kind, dotted },
   });
   const features = routes.flatMap((route, index) =>
     index === selected ? [] : [feature(route.geometry.coordinates, "alternate")]);

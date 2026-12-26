@@ -12,12 +12,14 @@ export interface ItemSource {
   can_create?: boolean; can_save_private?: boolean;
 }
 export type Audience = "private" | "connections" | "members";
+export const itemPriorities = ["main", "high", "scheduled", "low"] as const;
+export type ItemPriority = typeof itemPriorities[number];
 export interface MapItem extends Place {
   id: string; description: string; icon_key: string; icon: ItemIcon;
-  audience: Audience; source: ItemSource; can_edit: boolean;
+  audience: Audience; source: ItemSource; can_edit: boolean; priority?: ItemPriority;
 }
 export interface ItemDraft extends Place {
-  id?: string; description: string; icon_key: string; audience: Audience; entity_id?: string;
+  id?: string; description: string; icon_key: string; audience: Audience; entity_id?: string; priority: ItemPriority;
 }
 interface Page<T> { results: T[]; next: string | null }
 interface Sources extends Page<ItemSource> { personal: ItemSource }
@@ -27,6 +29,11 @@ const options = (signal?: AbortSignal) => ({
 });
 export const audienceLabel = (audience: Audience, realm: boolean) =>
   audience === "private" ? (realm ? "Private" : "Only me") : audience === "members" ? "Members" : "Connections";
+export const priorityLabel = (priority: ItemPriority) => priority[0].toUpperCase() + priority.slice(1);
+
+export function isMapItem(place: Place | null): place is MapItem {
+  return Boolean(place && "id" in place && "icon" in place && "source" in place);
+}
 
 export async function getItemSources(signal: AbortSignal) {
   const results: ItemSource[] = [];
@@ -47,8 +54,8 @@ export async function getItems(filter: Record<string, string>, page: number, sig
   return (await firstPartyClient.get<Page<MapItem>>(url("items/"), { ...options(signal), params: { ...filter, page } })).data;
 }
 export async function saveMapItem(draft: ItemDraft, existing?: MapItem) {
-  const { name, description, address, icon_key, audience } = draft;
-  const fields = { name, description, address, icon_key, audience };
+  const { name, description, address, icon_key, audience, priority } = draft;
+  const fields = { name, description, address, icon_key, audience, priority };
   const response = existing
     ? await firstPartyClient.patch<MapItem>(url("items/" + existing.id + "/"), fields, options())
     : await firstPartyClient.post<MapItem>(url("items/"), { ...fields, id: draft.id, entity_id: draft.entity_id,
@@ -104,23 +111,17 @@ export function useViewportItems(map: LibreMap | null, handle: string | undefine
       timer = window.setTimeout(async () => {
         const bounds = map.getBounds();
         const zoom = map.getZoom();
-        const span = bounds.getEast() - bounds.getWest();
-        const mercator = (lat: number) => Math.asinh(Math.tan(lat * Math.PI / 180)) * 180 / Math.PI;
-        const tooWide = span > .25 || mercator(bounds.getNorth()) - mercator(bounds.getSouth()) > .25;
-        if ((zoom < 15 || tooWide) && !handle) {
-          request?.abort(); last = ""; setItems([]);
-          return;
-        }
+        const west = bounds.getSouthWest().wrap().lng;
+        const east = bounds.getNorthEast().wrap().lng;
+        const fullWorld = bounds.getEast() - bounds.getWest() >= 360 || west === east;
         const params = {
-          handle, zoom: tooWide ? Math.min(zoom, 14.99) : zoom,
-          west: bounds.getSouthWest().wrap().lng, east: bounds.getNorthEast().wrap().lng,
+          handle, zoom,
+          west: fullWorld ? -180 : west, east: fullWorld ? 180 : east,
           south: bounds.getSouth(), north: bounds.getNorth(),
-          footprint: zoom >= 15 && !tooWide ? groundFootprint(map, bounds) : undefined,
+          footprint: fullWorld ? undefined : groundFootprint(map, bounds),
         };
-        if (zoom < 15 || tooWide) setItems([]);
-        const key = zoom < 15 || tooWide ? "scope" :
-          [params.west, params.east, params.south, params.north, map.getBearing(), map.getPitch()]
-            .map((v) => v.toFixed(5)).join(",");
+        const key = [params.west, params.east, params.south, params.north, map.getBearing(), map.getPitch()]
+          .map((v) => v.toFixed(5)).join(",") + ":" + zoom.toFixed(5);
         if (key === last) return;
         request?.abort();
         const current = new AbortController();
