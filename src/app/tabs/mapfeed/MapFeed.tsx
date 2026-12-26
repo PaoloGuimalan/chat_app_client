@@ -202,7 +202,8 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
       const marker = element as HTMLButtonElement;
       const item = current.pins.get(marker.dataset.item ?? "");
       if (!item) continue;
-      const showAtEdge = (item.priority === "main" && item.source.type === "user") || current.selectedItem?.id === item.id;
+      const showAtEdge = (item.priority === "main" && item.source.type === "user" && item.can_edit) ||
+        current.selectedItem?.id === item.id;
       const point = screenPoint(renderer, pointOf(item), showAtEdge && usable ? viewport : mapBounds);
       const edge = !point.onScreen && showAtEdge && usable;
       marker.hidden = !Number.isFinite(point.x) || !Number.isFinite(point.y) || (!point.onScreen && !edge);

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Avatar, Btn, Icon } from "@/reusables/design";
+import { Avatar, Btn, Icon, PageFlag } from "@/reusables/design";
 import { ContributionName } from "@/app/reusables/ContributionAuthor";
 import { Link } from "react-router-dom";
 import { GiPalmTree } from "react-icons/gi";
@@ -45,10 +45,18 @@ export function SourceName({ source, label }: { source: ItemSource; label?: stri
 }
 
 export function ItemPin({ item, selected, onClick }: { item: MapItem; selected: boolean; onClick: () => void }) {
-  return <button type="button" className="mf-item-pin" data-item={item.id} aria-label={item.name} title={item.name}
+  const showOwnerAvatar = item.source.type === "realm" ||
+    (item.source.type === "user" && item.audience === "connections");
+  const realmType = item.source.type === "realm" ? item.source.realm_type : null;
+  const realmLabel = realmType === "community" ? "Community" : realmType === "page" ? "Page" : null;
+  const label = realmLabel ? `${item.name} · ${realmLabel}` : item.name;
+  return <button type="button" className="mf-item-pin" data-item={item.id} aria-label={label} title={label}
     aria-pressed={selected} hidden onClick={onClick}>
     <span className="mf-item-pin-art"><PinArt icon={item.icon} /></span>
-    {item.source.type === "realm" && <SourceAvatar key={item.source.entity_id} source={item.source} size={17} />}
+    {realmLabel && <span className="mf-item-kind" aria-hidden="true">
+      {realmType === "community" ? <Icon n="groups" s={15} /> : <PageFlag realmType={realmType} size={13} />}
+    </span>}
+    {showOwnerAvatar && <SourceAvatar key={item.source.entity_id} source={item.source} size={17} />}
   </button>;
 }
 

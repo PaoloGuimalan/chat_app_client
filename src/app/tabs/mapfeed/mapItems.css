@@ -27,6 +27,12 @@
 .mf-item-pin > .mf-item-avatar {
   position: absolute; right: -6px; bottom: -5px; border: 2px solid var(--surface); border-radius: 50%;
 }
+.mf-item-kind {
+  position: absolute; left: -6px; bottom: -5px; width: 21px; height: 21px;
+  box-sizing: border-box; display: grid; place-items: center; border-radius: 50%;
+  border: 2px solid var(--surface); background: var(--input); color: var(--text-3);
+  box-shadow: var(--shadow-sm); pointer-events: none;
+}
 .mf-source-name { display: inline-flex; max-width: 100%; min-width: 0; vertical-align: middle; }
 .mf-source-name > span { min-width: 0; max-width: 100%; }
 .mf-source-name > span > span:first-child {
