@@ -10,8 +10,18 @@ import {
 import type { Place } from "./mapNavigation";
 
 export function PinArt({ icon, size = 20 }: { icon?: ItemIcon; size?: number }) {
-  return icon?.image_url ? <img className="mf-pin-art" src={icon.image_url} width={size} height={size} alt="" />
-    : <Icon n={icon?.glyph || "location_on"} s={size} />;
+  const tintId = useId();
+  if (!icon?.image_url) return <Icon n={icon?.glyph || "location_on"} s={size} />;
+
+  return <span className="mf-pin-art" style={{ width: size, height: size }}>
+    <svg aria-hidden="true" width={0} height={0}>
+      <filter id={tintId} colorInterpolationFilters="sRGB">
+        <feFlood floodColor="currentColor" />
+        <feComposite in2="SourceAlpha" operator="in" />
+      </filter>
+    </svg>
+    <img src={icon.image_url} style={{ filter: `url("#${tintId}")` }} alt="" />
+  </span>;
 }
 
 export function SourceAvatar({ source, size = 22 }: { source: ItemSource; size?: number }) {
