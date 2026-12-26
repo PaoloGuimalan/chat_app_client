@@ -100,7 +100,7 @@ export async function searchPlaces(query: string, signal: AbortSignal) {
 }
 
 export async function requestRoutes(
-  origin: Point, place: Place, mode: Transport, avoid: Avoid[],
+  origin: Point, place: Pick<Place, "longitude" | "latitude">, mode: Transport, avoid: Avoid[],
   purpose: "preview" | "reroute", signal: AbortSignal,
 ) {
   const { data } = await firstPartyClient.post<Route>(url("directions"), {

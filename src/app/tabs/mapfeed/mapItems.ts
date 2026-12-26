@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Point, type Map as LibreMap } from "maplibre-gl";
 import envs from "@/reusables/hooks/env_configs";
 import { firstPartyClient } from "@/reusables/hooks/requests";
@@ -100,6 +100,7 @@ export function useViewportItems(map: LibreMap | null, handle: string | undefine
   const [items, setItems] = useState<MapItem[]>([]);
   const [source, setSource] = useState<ItemSource | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  const activeRequest = useRef<AbortController>();
   useEffect(() => {
     if (!map) return;
     let timer: number | undefined;
@@ -126,6 +127,7 @@ export function useViewportItems(map: LibreMap | null, handle: string | undefine
         request?.abort();
         const current = new AbortController();
         request = current;
+        activeRequest.current = current;
         last = key;
         try {
           const { data } = await firstPartyClient.get<{ items: MapItem[]; source: ItemSource | null }>(
@@ -151,5 +153,13 @@ export function useViewportItems(map: LibreMap | null, handle: string | undefine
       map.off("resize", schedule);
     };
   }, [map, handle, revision]);
-  return { items, source, unavailable };
+
+  function applyItemChange(id: string, saved?: MapItem) {
+    activeRequest.current?.abort();
+    setItems((previous) => saved
+      ? previous.map((item) => item.id === id ? saved : item)
+      : previous.filter((item) => item.id !== id));
+  }
+
+  return { items, source, unavailable, applyItemChange };
 }

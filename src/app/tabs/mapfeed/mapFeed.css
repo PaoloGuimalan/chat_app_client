@@ -231,7 +231,7 @@
 .mf-destination-copy { text-align: left; padding-right: 5px; font-size: 12px; }
 .mf-destination-copy small { line-height: 1.3; }
 .mf-self { z-index: 2; pointer-events: auto; border-radius: 50%; margin: -20px 0 0 -20px !important; padding: 3px; }
-.mf-root :is(.mf-self, .mf-destination[data-edge=true], .mf-item-pin[data-edge=true]) { opacity: .6; }
+.mf-root :is(.mf-self, .mf-destination[data-edge=true], .mf-item-pin[data-edge=true]) { opacity: .7; }
 .mf-floating-location-pin {
   position: absolute;
   z-index: 2;

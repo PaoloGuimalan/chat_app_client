@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Avatar, Btn, Icon } from "@/reusables/design";
 import { ContributionName } from "@/app/reusables/ContributionAuthor";
 import { Link } from "react-router-dom";
+import { GiPalmTree } from "react-icons/gi";
 import {
   audienceLabel, deleteMapItem, getItemIcons, getItemSources, getItems, itemError, itemPriorities, priorityLabel, saveMapItem,
   type Audience, type ItemIcon, type ItemPriority, type ItemSource, type MapItem,
@@ -11,7 +12,10 @@ import type { Place } from "./mapNavigation";
 
 export function PinArt({ icon, size = 20 }: { icon?: ItemIcon; size?: number }) {
   const tintId = useId();
-  if (!icon?.image_url) return <Icon n={icon?.glyph || "location_on"} s={size} />;
+  if (!icon?.image_url) {
+    if (icon?.glyph === "palm_tree") return <GiPalmTree size={size} aria-hidden="true" />;
+    return <Icon n={icon?.glyph || "location_on"} s={size} />;
+  }
 
   return <span className="mf-pin-art" style={{ width: size, height: size }}>
     <svg aria-hidden="true" width={0} height={0}>

@@ -120,8 +120,8 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   const drawnRoutes = useMemo(() => trip ? [trip.route] : routes, [trip, routes]);
   const traveled = useMemo(() => progress && path ? [...path.points.slice(0, progress.index + 1), progress.point] : undefined, [path, progress]);
   const markerPlace = selectedItem ? null : displayedPlace;
-  const live = useRef({ focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, selectedItem });
-  live.current = { focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, selectedItem };
+  const live = useRef({ focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, selectedItem, savingPlace, displayedPlace });
+  live.current = { focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, selectedItem, savingPlace, displayedPlace };
 
   function save(update: Partial<IUserSettings["map_feed_access"]>) {
     const next = { ...settings, map_feed_access: { ...settings.map_feed_access, ...update } };
@@ -152,6 +152,30 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     setMenu(null);
     setQuery("");
     nav.selectPlace(item);
+  }
+
+  function applySavedItem(item: MapItem, editedPlace: Place) {
+    viewportItems.applyItemChange(item.id, item);
+    setItemRevision((value) => value + 1);
+    const current = live.current;
+    if (current.trip) return;
+
+    const editorIsCurrent = current.savingPlace && current.displayedPlace === editedPlace;
+    if (current.selectedItem?.id === item.id) {
+      if (editorIsCurrent) setSavingPlace(false);
+      lastFit.current = { ...lastFit.current, place: item };
+      nav.updatePlace(item);
+    } else if (editorIsCurrent) selectItem(item);
+  }
+
+  function removeSavedItem(item: MapItem) {
+    viewportItems.applyItemChange(item.id);
+    setItemRevision((value) => value + 1);
+    if (live.current.trip || live.current.selectedItem?.id !== item.id) return;
+    setSavingPlace(false);
+    nav.selectPlace(null);
+    setQuery("");
+    setItemsOpen(true);
   }
   const selectPlaceRef = useRef(selectPlace);
   selectPlaceRef.current = selectPlace;
@@ -685,13 +709,11 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
           <Link className="mf-mini" to="/mapfeed" aria-label="Back to Map Feed" title="Back to Map Feed"><Icon n="arrow_back" s={18} /></Link>
         </header>
       </section>}
-    {showSave && <SavePlacePanel place={displayedPlace} existing={selectedItem} handle={scopeHandle} panelRef={savePanel}
+    {showSave && <SavePlacePanel key={selectedItem?.id ?? `${displayedPlace.latitude},${displayedPlace.longitude}`}
+      place={displayedPlace} existing={selectedItem} handle={scopeHandle} panelRef={savePanel}
       onClose={() => setSavingPlace(false)}
-      onSaved={(item) => { setItemRevision((value) => value + 1); selectItem(item); }}
-      onDeleted={() => {
-        setSavingPlace(false); nav.selectPlace(null); setQuery("");
-        setItemRevision((value) => value + 1); setItemsOpen(true);
-      }} />}
+      onSaved={(item) => applySavedItem(item, displayedPlace)}
+      onDeleted={removeSavedItem} />}
 
     <div className="mf-info"><MapControl icon="info_outline" label="Map information"
       onClick={(event) => openMenu("info", event.currentTarget)} /></div>
@@ -734,6 +756,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
         <p><a href="https://www.maptiler.com/copyright/" target="_blank" rel="noreferrer">© MapTiler</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap</a></p>
         <p>Search and directions by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a></p>
         <p>Map renderer by <a href="https://maplibre.org/" target="_blank" rel="noreferrer">MapLibre</a></p>
+        <p><a href="https://game-icons.net/1x1/delapouite/palm-tree.html" target="_blank" rel="noreferrer">Palm tree by Delapouite</a> · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a></p>
       </>}
     </div>}
   </div>;

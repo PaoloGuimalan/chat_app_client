@@ -36,9 +36,11 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
   const audio = useRef<AudioContext | null>(null);
   const path = useMemo(() => trip && measureRoute(trip.route), [trip]);
   const ready = Boolean(location);
+  const latitude = place?.latitude;
+  const longitude = place?.longitude;
 
   useEffect(() => {
-    if (!preview || !place || !ready || trip) return;
+    if (!preview || latitude === undefined || longitude === undefined || !ready || trip) return;
     const controller = new AbortController();
     setPending(true);
     setError("");
@@ -47,7 +49,7 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
     const timer = window.setTimeout(() => {
       const current = locationRef.current;
       if (!current) return;
-      requestRoutes(pointOf(current), place, options.transport, options.avoid, "preview", controller.signal)
+      requestRoutes(pointOf(current), { latitude, longitude }, options.transport, options.avoid, "preview", controller.signal)
         .then((response) => {
           if (!controller.signal.aborted) setRoutes(response);
         }).catch((reason: unknown) => {
@@ -57,7 +59,7 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
         });
     }, 250);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [place, preview, ready, options, trip, requestNumber]);
+  }, [latitude, longitude, preview, ready, options, trip, requestNumber]);
 
   useEffect(() => {
     lastProgress.current = 0;
@@ -234,7 +236,7 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
 
   return {
     trip, displayedPlace, preview, setPreview, routes, selected, setSelected, pending, error, notice,
-    setOptions, selectPlace, start, finish, progress, path, step, metersToStep,
+    setOptions, selectPlace, updatePlace: setPlace, start, finish, progress, path, step, metersToStep,
     retry: () => setRequestNumber((number) => number + 1),
   };
 }

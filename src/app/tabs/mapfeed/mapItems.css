@@ -1,24 +1,23 @@
 .mf-item-markers { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .mf-item-pin {
   position: absolute; top: -38px; left: -19px; width: 38px; height: 38px; pointer-events: auto;
-  padding: 0; border: 0; background: none; color: var(--text-2);
+  padding: 0; border: 0; background: none; color: var(--brand);
 }
 .mf-item-pin-art {
   display: grid; place-items: center; width: 38px; height: 38px;
   border-radius: 12px; background-color: var(--surface);
-  border: 2px solid var(--border); box-shadow: var(--shadow-md);
+  background-image: linear-gradient(var(--brand-soft, transparent), var(--brand-soft, transparent));
+  border: 2px solid var(--surface); box-shadow: var(--shadow-md);
 }
 .mf-item-pin-art::after {
   content: ""; position: absolute; left: 14px; bottom: -4px; width: 10px; height: 10px;
   background: inherit; transform: rotate(45deg); border-radius: 0 0 2px;
-  border-right: 2px solid var(--border); border-bottom: 2px solid var(--border);
+  border-right: 2px solid var(--surface); border-bottom: 2px solid var(--surface);
 }
 .mf-item-pin[aria-pressed=true] { z-index: 1; }
 .mf-item-pin[aria-pressed=true] .mf-item-pin-art {
-  background: var(--brand); color: white; border-color: var(--surface);
-  box-shadow: 0 0 0 3px var(--brand-soft, var(--input)), var(--shadow-md);
+  background: var(--brand); color: white; box-shadow: 0 0 0 3px var(--brand-soft, var(--input)), var(--shadow-md);
 }
-.mf-item-pin[aria-pressed=true] .mf-item-pin-art::after { border-color: var(--surface); }
 .mf-item-pin[data-edge=true] { top: -19px; }
 .mf-item-pin[data-edge=true] .mf-item-pin-art::after { display: none; }
 .mf-pin-art { display: inline-grid; place-items: center; flex: none; }
