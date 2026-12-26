@@ -18,6 +18,7 @@ import { useMapFeedAppearance } from "./useMapFeedAppearance";
 import { Choice, MapControl, MapLocationOverlays, RoutePanel, Instruction } from "./MapFeedWidgets";
 import { ItemDetails, ItemPin, MapItemsPanel, PinArt, SavePlacePanel, SourceAvatar, SourceName } from "./MapItemsWidgets";
 import { isMapItem, useViewportItems, type MapItem } from "./mapItems";
+import { placeMarkerKey, PlaceBadge, PlaceGlyph, PlacePin } from "./MapPlaces";
 import "./mapFeed.css";
 import "./mapItems.css";
 
@@ -106,6 +107,17 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     if (selectedItem) pins.set(selectedItem.id, selectedItem);
     return pins;
   }, [viewportItems.items, selectedItem]);
+  const focusedPlace = displayedPlace?.place_id && !selectedItem
+    ? displayedPlace : null;
+  const placePins = useMemo(() => {
+    const bookmarks = new Set(Array.from(pins.values(), (item) => item.place_id));
+    const visible = new Map(viewportItems.places.filter((place) => !bookmarks.has(place.place_id))
+      .map((place) => [placeMarkerKey(place), place]));
+    if (focusedPlace && !bookmarks.has(focusedPlace.place_id)) {
+      visible.set(placeMarkerKey(focusedPlace), focusedPlace);
+    }
+    return visible;
+  }, [viewportItems.places, pins, focusedPlace]);
   const rendered = useRef<Point | null>(null);
   const animation = useRef(0);
   const cameraGesture = useRef(false);
@@ -119,9 +131,9 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   }, [account]);
   const drawnRoutes = useMemo(() => trip ? [trip.route] : routes, [trip, routes]);
   const traveled = useMemo(() => progress && path ? [...path.points.slice(0, progress.index + 1), progress.point] : undefined, [path, progress]);
-  const markerPlace = selectedItem ? null : displayedPlace;
-  const live = useRef({ focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, selectedItem, savingPlace, displayedPlace });
-  live.current = { focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, selectedItem, savingPlace, displayedPlace };
+  const markerPlace = selectedItem || focusedPlace ? null : displayedPlace;
+  const live = useRef({ focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, placePins, selectedItem, savingPlace, displayedPlace });
+  live.current = { focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, placePins, selectedItem, savingPlace, displayedPlace };
 
   function save(update: Partial<IUserSettings["map_feed_access"]>) {
     const next = { ...settings, map_feed_access: { ...settings.map_feed_access, ...update } };
@@ -200,11 +212,14 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     };
     if (itemMarkers.current) for (const element of Array.from(itemMarkers.current.children)) {
       const marker = element as HTMLButtonElement;
-      const item = current.pins.get(marker.dataset.item ?? "");
-      if (!item) continue;
-      const showAtEdge = (item.priority === "main" && item.source.type === "user" && item.can_edit) ||
-        current.selectedItem?.id === item.id;
-      const point = screenPoint(renderer, pointOf(item), showAtEdge && usable ? viewport : mapBounds);
+      const key = marker.dataset.item ?? "";
+      const item = current.pins.get(key);
+      const place = item ?? current.placePins.get(key);
+      if (!place) continue;
+      const activePlace = current.displayedPlace;
+      const showAtEdge = (item?.priority === "main" && item.source.type === "user" && item.can_edit) ||
+        (item && item.id === current.selectedItem?.id) || Boolean(place.place_id && place.place_id === activePlace?.place_id);
+      const point = screenPoint(renderer, pointOf(place), showAtEdge && usable ? viewport : mapBounds);
       const edge = !point.onScreen && showAtEdge && usable;
       marker.hidden = !Number.isFinite(point.x) || !Number.isFinite(point.y) || (!point.onScreen && !edge);
       marker.dataset.edge = String(edge);
@@ -625,15 +640,26 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   const routePanelVisible = (!searchOpen || !mobile) && (!itemsOpen || Boolean(trip)) && !(savingPlace && mobile);
   const listVisible = itemsOpen && !trip && !savingPlace && (!searchOpen || !mobile);
   const showSave = savingPlace && displayedPlace && !trip && (!searchOpen || !mobile);
+  const suggestedPlaces = places?.filter((place) => place.place_id) ?? [];
+  const otherPlaces = places?.filter((place) => !place.place_id) ?? [];
+  const placeGroups = [
+    { label: "Suggested places", results: suggestedPlaces },
+    { label: suggestedPlaces.length ? "More places" : "Places", results: otherPlaces },
+  ];
 
   return <div className="mf-root cl-redesign" data-theme={appearance.theme} data-mobile={mobile}
     data-sheet={Boolean((displayedPlace && routePanelVisible) || listVisible || showSave)} ref={root} aria-label="Map Feed">
     <div className="mf-canvas" ref={canvas} />
     <div className="mf-item-markers" ref={itemMarkers}>
       {Array.from(pins.values()).map((item) => <ItemPin key={item.id} item={item}
-        selected={item.id === selectedItem?.id && Boolean(displayedPlace)} onClick={() => {
+        selected={item.id === selectedItem?.id || Boolean(focusedPlace?.place_id && focusedPlace.place_id === item.place_id)} onClick={() => {
           if (selectedItem?.id === item.id || trip) focusPlace(item);
           else selectItem(item);
+        }} />)}
+      {Array.from(placePins, ([key, place]) => <PlacePin key={key} place={place}
+        selected={focusedPlace?.place_id === place.place_id} onClick={() => {
+          if (focusedPlace?.place_id === place.place_id || trip) focusPlace(place);
+          else selectPlace(place);
         }} />)}
     </div>
     <MapLocationOverlays auth={auth} place={markerPlace} navigating={Boolean(trip)} located={Boolean(location)}
@@ -687,10 +713,12 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
       optionsOpen={menu?.kind === "options"} onOptions={(event) => openMenu("options", event.currentTarget)}
       onClose={() => { setMenu(null); setSavingPlace(false); nav.selectPlace(null); setQuery(""); }}
       itemDetails={selectedItem && <ItemDetails item={selectedItem} />}
-      itemIcon={selectedItem ? <PinArt icon={selectedItem.icon} /> : <Icon n={displayedPlace?.dropped ? "push_pin" : "flag"} s={19} />}
+      itemIcon={selectedItem ? <PinArt icon={selectedItem.icon} /> : displayedPlace?.place_id ? <span className="mf-place-detail-icon">
+        <PlaceGlyph /><PlaceBadge verified={displayedPlace.is_verified} /></span> : <Icon n={displayedPlace?.dropped ? "push_pin" : "flag"} s={19} />}
       hideDestinationActions={savingPlace}
       onSavePlace={(!selectedItem || selectedItem.can_edit) ? () => { setMenu(null); setSavingPlace(true); } : undefined}
-      savePlaceLabel={selectedItem ? "Edit place" : "Save place"} onEnableLocation={() => save({ enable_location: true })}
+      savePlaceLabel={selectedItem ? "Edit place" : displayedPlace?.dropped ? "Save place" : "Bookmark"}
+      onEnableLocation={() => save({ enable_location: true })}
       onTransport={selectTransport} onOverview={(index) => selected === index ? fit(routes[index]) : nav.setSelected(index)}
       onDirections={() => { nav.setOptions({ transport, avoid }); nav.setPreview(true); }}
       onStart={() => { resetFocus(); nav.start(); }} onEnd={() => { nav.finish(); setQuery(""); }} />}
@@ -729,11 +757,14 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
         <div aria-hidden="true">{[0, 1, 2].map((row) => <div className="mf-place-skeleton" key={row}>
           <i /><span><i /><i /></span>
         </div>)}</div>
-      </> : <>
-        <h3>Places</h3>
-        {places.length ? places.map((place, index) => <Choice key={index} icon="location_on" label={place.name} detail={place.address}
-          onClick={() => selectPlace(place)} />) : <p>No matching places.</p>}
-      </> : menu?.kind === "mode" ? <>
+      </> : places.length ? placeGroups.map(({ label, results }) => results.length > 0 && <section key={label}>
+        <h3>{label}</h3>
+        {results.map((place, index) => <Choice key={place.place_id ?? index} icon="location_on"
+          leading={place.place_id ? <span className="mf-choice-icon mf-place-search-icon">
+            <PlaceGlyph size={18} /><PlaceBadge verified={place.is_verified} />
+          </span> : undefined} label={place.name} detail={place.address}
+          onClick={() => selectPlace(place)} />)}
+      </section>) : <p>No matching places.</p> : menu?.kind === "mode" ? <>
         <h3>Map mode</h3>
         <Choice icon="explore" label="Casual" detail="Explore the map around you." selected={!driving}
           onClick={() => { if (driving) selectTransport("walk"); setMenu(null); }} />
@@ -758,6 +789,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
         <p>Search and directions by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a></p>
         <p>Map renderer by <a href="https://maplibre.org/" target="_blank" rel="noreferrer">MapLibre</a></p>
         <p><a href="https://game-icons.net/1x1/delapouite/palm-tree.html" target="_blank" rel="noreferrer">Palm tree by Delapouite</a> · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noreferrer">CC BY 3.0</a></p>
+        <p><a href="https://fontawesome.com/icons/map-location-dot" target="_blank" rel="noreferrer">Map Location Dot by Font Awesome</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></p>
       </>}
     </div>}
   </div>;

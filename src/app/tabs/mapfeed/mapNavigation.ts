@@ -13,6 +13,9 @@ export interface Place {
   name: string;
   address: string;
   dropped?: boolean;
+  place_id?: string | null;
+  place_token?: string;
+  is_verified?: boolean;
 }
 
 export interface RouteStep {

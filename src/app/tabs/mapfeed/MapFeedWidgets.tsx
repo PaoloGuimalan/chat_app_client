@@ -1,7 +1,8 @@
 import { memo, useEffect, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Avatar, Btn, Icon } from "@/reusables/design";
 import { getActiveAvatar } from "@/reusables/hooks/reusable";
-import type { AuthenticationInterface } from "@/reusables/vars/interfaces";
+import type { AuthenticationInterface, IRealmProfileInfo } from "@/reusables/vars/interfaces";
+import { GetProfileInfo } from "@/reusables/hooks/requests";
 import CachedImage from "@/app/reusables/cachers/CachedImage";
 import { avoidLabels, casualTransports, transports, type Avoid, type Place, type Transport } from "./mapNavigation";
 import type { useMapDirections } from "./useMapDirections";
@@ -20,11 +21,11 @@ export function MapControl({ icon, label, active, children, onClick }: {
     aria-pressed={active} onClick={onClick}>{icon && <Icon n={icon} />} {children}</button>;
 }
 
-export function Choice({ icon, label, detail, selected, onClick }: {
-  icon?: string; label: string; detail?: string; selected?: boolean; onClick: () => void;
+export function Choice({ icon, leading, label, detail, selected, onClick }: {
+  icon?: string; leading?: ReactNode; label: string; detail?: string; selected?: boolean; onClick: () => void;
 }) {
   return <button type="button" className="mf-choice" aria-pressed={selected} onClick={onClick}>
-    {icon && <span className="mf-choice-icon"><Icon n={icon} s={18} /></span>}
+    {leading ?? (icon && <span className="mf-choice-icon"><Icon n={icon} s={18} /></span>)}
     <span className="mf-choice-copy"><strong>{label}</strong>{detail && <small>{detail}</small>}</span>
     {selected && <Icon n="check_circle" s={17} />}
   </button>;
@@ -33,16 +34,29 @@ export function Choice({ icon, label, detail, selected, onClick }: {
 const Profile = memo(function Profile({ auth }: { auth: AuthenticationInterface }) {
   const avatar = getActiveAvatar(auth);
   const user = auth.user;
-  const name = auth.active_entity_context?.is_switched ? avatar.name :
+  const active = auth.active_entity_context?.is_switched ? auth.active_entity_context : null;
+  const handle = active ? active.slug || active.id : user.username;
+  const [realm, setRealm] = useState<IRealmProfileInfo | null>(null);
+  useEffect(() => {
+    if (!active?.id || !handle) return;
+    let cancelled = false;
+    void GetProfileInfo({ userID: handle }).then(({ data }) => {
+      if (!cancelled && data?.data?.entity === active.id) setRealm(data.data);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [active?.id, handle]);
+  const currentRealm = realm?.entity === active?.id ? realm : null;
+  const name = active ? currentRealm?.name || avatar.name :
     [user.fullName?.firstName, user.fullName?.middleName, user.fullName?.lastName]
       .filter((part) => part && part !== "N/A").join(" ");
+  const cover = active ? currentRealm?.cover_photo : user.coverphoto;
   return <>
-    {user.coverphoto && user.coverphoto !== "none" ? <CachedImage src={user.coverphoto} className="mf-profile-cover" />
+    {cover && !["none", "N/A"].includes(cover) ? <CachedImage src={cover} className="mf-profile-cover" />
       : <div className="mf-profile-cover" />}
     <div className="mf-profile-avatar">
-      <Avatar id={user.userID} entityId={auth.active_entity_context?.id ?? user.entity_id} name={name} src={avatar.src} size={34} />
+      <Avatar id={active?.id ?? user.userID} entityId={active?.id ?? user.entity_id} name={name || handle} src={avatar.src} size={34} />
     </div>
-    <div className="mf-profile-text"><strong>{name || user.username}</strong><small>@{user.username} (You)</small></div>
+    <div className="mf-profile-text"><strong>{name || handle}</strong><small>@{handle} (You)</small></div>
   </>;
 });
 
@@ -66,7 +80,8 @@ export function MapLocationOverlays({ auth, place, navigating, located, showProf
       </span>
     </button>
     <button className="mf-self mf-surface" ref={selfRef} type="button" hidden aria-label="Focus my location" onClick={onSelf}>
-      <Avatar id={auth.user.userID} entityId={auth.active_entity_context?.id ?? auth.user.entity_id}
+      <Avatar id={auth.active_entity_context?.is_switched ? auth.active_entity_context.id : auth.user.userID}
+        entityId={auth.active_entity_context?.id ?? auth.user.entity_id}
         name={avatar.name} src={avatar.src} size={32} />
     </button>
     <span className="mf-floating-location-pin" ref={floatingPinRef} aria-hidden="true" hidden />

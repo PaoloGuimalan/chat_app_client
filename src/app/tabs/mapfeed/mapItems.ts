@@ -17,6 +17,7 @@ export type ItemPriority = typeof itemPriorities[number];
 export interface MapItem extends Place {
   id: string; description: string; icon_key: string; icon: ItemIcon;
   audience: Audience; source: ItemSource; can_edit: boolean; priority?: ItemPriority;
+  place?: Place | null;
 }
 export interface ItemDraft extends Place {
   id?: string; description: string; icon_key: string; audience: Audience; entity_id?: string; priority: ItemPriority;
@@ -54,11 +55,11 @@ export async function getItems(filter: Record<string, string>, page: number, sig
   return (await firstPartyClient.get<Page<MapItem>>(url("items/"), { ...options(signal), params: { ...filter, page } })).data;
 }
 export async function saveMapItem(draft: ItemDraft, existing?: MapItem) {
-  const { name, description, address, icon_key, audience, priority } = draft;
+  const { name, description, address, icon_key, audience, priority, place_id, place_token } = draft;
   const fields = { name, description, address, icon_key, audience, priority };
   const response = existing
     ? await firstPartyClient.patch<MapItem>(url("items/" + existing.id + "/"), fields, options())
-    : await firstPartyClient.post<MapItem>(url("items/"), { ...fields, id: draft.id, entity_id: draft.entity_id,
+    : await firstPartyClient.post<MapItem>(url("items/"), { ...fields, id: draft.id, entity_id: draft.entity_id, place_id, place_token,
         latitude: draft.latitude, longitude: draft.longitude }, options());
   return response.data;
 }
@@ -98,6 +99,7 @@ function groundFootprint(map: LibreMap, bounds: ReturnType<LibreMap["getBounds"]
 
 export function useViewportItems(map: LibreMap | null, handle: string | undefined, revision: number) {
   const [items, setItems] = useState<MapItem[]>([]);
+  const [places, setPlaces] = useState<Place[]>([]);
   const [source, setSource] = useState<ItemSource | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const activeRequest = useRef<AbortController>();
@@ -130,14 +132,18 @@ export function useViewportItems(map: LibreMap | null, handle: string | undefine
         activeRequest.current = current;
         last = key;
         try {
-          const { data } = await firstPartyClient.get<{ items: MapItem[]; source: ItemSource | null }>(
+          const { data } = await firstPartyClient.get<{
+            items: MapItem[]; source: ItemSource | null; places?: Place[];
+          }>(
             url("items/viewport/"), { ...options(current.signal), params });
           if (disposed || current.signal.aborted) return;
           setItems(data.items); setSource(data.source); setUnavailable(false);
+          setPlaces(data.places ?? []);
         } catch (error) {
           if (disposed || current.signal.aborted) return;
           last = "";
           setItems([]);
+          setPlaces([]);
           setUnavailable((error as { response?: { status?: number } })?.response?.status === 404);
         }
       }, 320);
@@ -161,5 +167,5 @@ export function useViewportItems(map: LibreMap | null, handle: string | undefine
       : previous.filter((item) => item.id !== id));
   }
 
-  return { items, source, unavailable, applyItemChange };
+  return { items, places, source, unavailable, applyItemChange };
 }

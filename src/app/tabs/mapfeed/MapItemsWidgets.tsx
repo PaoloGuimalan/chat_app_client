@@ -9,6 +9,7 @@ import {
   type Audience, type ItemIcon, type ItemPriority, type ItemSource, type MapItem,
 } from "./mapItems";
 import type { Place } from "./mapNavigation";
+import { PlaceBadge } from "./MapPlaces";
 
 export function PinArt({ icon, size = 20 }: { icon?: ItemIcon; size?: number }) {
   const tintId = useId();
@@ -53,6 +54,7 @@ export function ItemPin({ item, selected, onClick }: { item: MapItem; selected: 
   return <button type="button" className="mf-item-pin" data-item={item.id} aria-label={label} title={label}
     aria-pressed={selected} hidden onClick={onClick}>
     <span className="mf-item-pin-art"><PinArt icon={item.icon} /></span>
+    {item.place && <PlaceBadge verified={item.place.is_verified} />}
     {realmLabel && <span className="mf-item-kind" aria-hidden="true">
       {realmType === "community" ? <Icon n="groups" s={15} /> : <PageFlag realmType={realmType} size={13} />}
     </span>}
@@ -324,6 +326,8 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
   const choices: Audience[] = realm
     ? (existing || source.can_save_private ? ["members", "private"] : ["members"])
     : ["private", "connections"];
+  const saveLabel = place.dropped ? "Save place" : "Save Map Item";
+  const title = existing ? "Edit place" : saveLabel;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -333,6 +337,7 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
     try {
       const item = await saveMapItem({ id: uuid.current, entity_id: owner || undefined, name: name.trim(), description: description.trim(),
         address: existing?.address ?? (place.dropped ? "" : place.address.slice(0, 500)), latitude: place.latitude, longitude: place.longitude,
+        ...(!existing ? { place_id: place.place_id ?? undefined, place_token: place.place_token } : {}),
         icon_key: icon, audience, priority: allowedPriority }, existing);
       onSaved(item);
     } catch (reason) {
@@ -340,11 +345,11 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
     } finally { setBusy(false); }
   }
 
-  return <section className="mf-details mf-surface mf-save-place" ref={panelRef} aria-label={existing ? "Edit place" : "Save place"}>
+  return <section className="mf-details mf-surface mf-save-place" ref={panelRef} aria-label={title}>
     <div className="mf-sheet-handle" />
-    <header><div><h2>{existing ? "Edit place" : "Save place"}</h2>
+    <header><div><h2>{title}</h2>
       <small>{place.dropped ? "Dropped pin · " + place.address : place.address || place.name}</small></div>
-      <button type="button" className="mf-mini" disabled={busy} aria-label="Close save place" onClick={onClose}><Icon n="close" s={18} /></button>
+      <button type="button" className="mf-mini" disabled={busy} aria-label="Close editor" onClick={onClose}><Icon n="close" s={18} /></button>
     </header>
     {!ready && (error ? <><p role="alert">{error}</p><Btn type="button" variant="outline" onClick={() => setRetry((value) => value + 1)}>Try again</Btn></> : <Skeleton />)}
     {ready && <form onSubmit={submit}>
@@ -380,7 +385,7 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
       </div>
       {error && <p role="alert">{error}</p>}
       <Btn type="submit" block disabled={busy || !name.trim() || (!existing && !owner && !personal?.can_create)}
-        iconL="bookmark">{busy ? "Working…" : existing ? "Save changes" : "Save place"}</Btn>
+        iconL="bookmark">{busy ? "Working…" : existing ? "Save changes" : saveLabel}</Btn>
       {existing && (confirmDelete ? <div className="mf-item-delete">
         <span>Delete this saved place?</span>
         <Btn type="button" variant="outline" disabled={busy} onClick={() => setConfirmDelete(false)}>Cancel</Btn>
