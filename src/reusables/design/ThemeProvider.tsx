@@ -33,6 +33,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(STORAGE_KEY, theme);
     document.documentElement.dataset.theme = theme;
     document.body.dataset.theme = theme;
+    const favicon = document.querySelector<HTMLLinkElement>("#chatterloop-favicon");
+    if (favicon) {
+      favicon.href = theme === "dark" ? "/chatterloop-dark.ico" : "/chatterloop.ico";
+    }
   }, [theme]);
 
   const setTheme = useCallback((t: Theme) => setThemeState(t), []);

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useState } from "react";
 import ChatterLoopImg from "../../assets/imgs/chatterloop.png";
+import ChatterLoopDarkImg from "../../assets/imgs/chatterloop-dark.png";
 import { useNavigate } from "react-router-dom";
 import {
   LoginRequest,
@@ -356,6 +357,7 @@ const spinKeyframes = `
 `;
 
 export function BrandMark({ size = 46 }: { size?: number }) {
+  const { theme } = useTheme();
   return (
     <div
       style={{
@@ -370,12 +372,13 @@ export function BrandMark({ size = 46 }: { size?: number }) {
       }}
     >
       <img
-        src={ChatterLoopImg}
+        src={theme === "dark" ? ChatterLoopDarkImg : ChatterLoopImg}
         alt=""
         style={{
           width: Math.round(size * 0.72),
           height: Math.round(size * 0.72),
           objectFit: "contain",
+          borderRadius: "50%",
         }}
       />
     </div>
