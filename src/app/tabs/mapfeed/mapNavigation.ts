@@ -24,6 +24,7 @@ export interface Place {
   realm_bookmarks?: Place["connection_bookmarks"];
   personal_bookmark_icon?: ItemIcon | null;
   realm_bookmark_icon?: ItemIcon | null;
+  is_saved_by_viewer?: boolean;
 }
 
 export interface RouteStep {

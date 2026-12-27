@@ -109,7 +109,7 @@ export function Instruction({ nav }: { nav: ReturnType<typeof useMapDirections> 
 
 export function RoutePanel({ nav, panelRef, mode, driving, avoid, locationEnabled, hasLocation, locationError,
   onOptions, optionsOpen, onClose, onEnableLocation, onTransport, onOverview, onDirections, onStart, onEnd,
-  itemDetails, placeMetadata, placeDetails, itemIcon, onSavePlace, savePlaceLabel, hideDestinationActions,
+  itemDetails, placeMetadata, placeDetails, itemIcon, onSavePlace, savePlaceLabel, hideDestinationActions, bookmarkHeading,
 }: {
   nav: ReturnType<typeof useMapDirections>; panelRef: RefObject<HTMLElement>;
   mode: Transport; driving: boolean; avoid: Avoid[];
@@ -120,17 +120,19 @@ export function RoutePanel({ nav, panelRef, mode, driving, avoid, locationEnable
   itemDetails?: ReactNode; placeMetadata?: ReactNode; placeDetails?: ReactNode; itemIcon?: ReactNode;
   onSavePlace?: () => void; savePlaceLabel?: string;
   hideDestinationActions?: boolean;
+  bookmarkHeading?: { name: string; placeName: string };
 }) {
   const { trip, displayedPlace, path, progress, preview, routes, selected } = nav;
   if (!displayedPlace) return null;
+  const heading = !preview && !trip ? bookmarkHeading : undefined;
   const remaining = trip && path ? Math.max(0, 1 - (progress?.traveled ?? 0) / Math.max(1, path.total)) : 1;
   return <section className="mf-details mf-surface" ref={panelRef}
     aria-label={trip ? "Navigation" : preview ? "Directions" : "Destination"}>
     <div className="mf-sheet-handle" aria-hidden="true" />
     <header>
       {!preview && !trip && itemIcon && <span className="mf-choice-icon">{itemIcon}</span>}
-      <div><h2>{displayedPlace.name}</h2><small>{trip ? transports[mode].label
-        : preview ? transports[mode].label + " · From your location" : displayedPlace.address}</small></div>
+      <div><h2>{heading?.name ?? displayedPlace.name}</h2><small>{trip ? transports[mode].label
+        : preview ? transports[mode].label + " · From your location" : heading?.placeName ?? displayedPlace.address}</small></div>
       {preview && !trip && <button type="button" className="mf-mini" title="Route options" aria-label="Route options"
         aria-expanded={optionsOpen} onClick={onOptions}><Icon n="tune" s={18} /></button>}
       {!trip && <button type="button" className="mf-mini" aria-label="Close destination" onClick={onClose}><Icon n="close" s={18} /></button>}

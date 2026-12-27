@@ -20,6 +20,12 @@ export function PlaceBadge({ verified = false }: { verified?: boolean }) {
   </span>;
 }
 
+export function PlaceBookmarkBadge() {
+  return <span className="mf-place-badge mf-place-saved-badge" title="Saved in Your Places" role="img" aria-label="Saved in Your Places">
+    <Icon n="bookmark" s={12} />
+  </span>;
+}
+
 const placeGlyphs: Record<PlaceType, IconType> = {
   amenity: MdStorefront, building: MdCorporateFare, street: MdSignpost,
   suburb: MdHolidayVillage, district: MdGridView, postcode: MdMarkunreadMailbox,
@@ -56,10 +62,12 @@ export function PlaceGlyph({ type = "unknown", size = 21, icon }: { type?: Place
   return <Glyph size={size} aria-hidden="true" />;
 }
 
-export function PlaceMetadata({ place }: { place: Place }) {
+export function PlaceMetadata({ place, includeAddress }: { place: Place; includeAddress?: boolean }) {
   const type = place.type ?? "unknown";
-  return <dl className="mf-place-metadata">
-    <div>
+  const address = includeAddress ? place.address.trim() : "";
+  return <dl className="mf-place-metadata" data-address={Boolean(address)}>
+    {address && <div className="mf-place-address"><dt>Address</dt><dd>{address}</dd></div>}
+    <div className="mf-place-type">
       <dt>Place type</dt>
       <dd>{Object.prototype.hasOwnProperty.call(placeTypeLabels, type) ? placeTypeLabels[type] : placeTypeLabels.unknown}</dd>
     </div>
@@ -181,10 +189,12 @@ function PlaceBookmarksDialog({ placeId, name, initialCount, source, handle, onC
 export function PlacePin({ place, selected, onClick }: { place: Place; selected: boolean; onClick: () => void }) {
   const person = place.realm_bookmarks?.people[0] ?? place.connection_bookmarks?.people[0];
   const count = (place.realm_bookmarks?.count ?? 0) + (place.connection_bookmarks?.count ?? 0);
-  const label = person ? `${place.name}, bookmarked by ${person.name}${count > 1 ? ` and ${count - 1} more` : ""}` : place.name;
+  const label = [place.name, place.is_saved_by_viewer && "saved in Your Places",
+    person && `bookmarked by ${person.name}${count > 1 ? ` and ${count - 1} more` : ""}`].filter(Boolean).join(", ");
   return <button type="button" className="mf-place-pin" data-item={placeMarkerKey(place)} title={place.name}
     aria-label={label} aria-pressed={selected} hidden onClick={onClick}>
     <PlaceGlyph type={place.type} icon={place.personal_bookmark_icon ?? place.realm_bookmark_icon} />
+    {place.is_saved_by_viewer && <PlaceBookmarkBadge />}
     <PlaceBadge verified={place.is_verified} />
     {person?.realm_type === "community" && <span className="mf-item-kind" title="Community" aria-hidden="true">
       <Icon n="groups" s={15} />

@@ -18,7 +18,7 @@ import { useMapFeedAppearance } from "./useMapFeedAppearance";
 import { Choice, MapControl, MapLocationOverlays, RoutePanel, Instruction } from "./MapFeedWidgets";
 import { ItemDetails, ItemPin, MapItemsPanel, SavePlacePanel, SourceAvatar, SourceName } from "./MapItemsWidgets";
 import { getPlaceDetails, isMapItem, useViewportItems, type MapItem } from "./mapItems";
-import { placeMarkerKey, PinArt, PlaceBadge, PlaceBookmarkDetails, PlaceGlyph, PlaceMetadata, PlacePin } from "./MapPlaces";
+import { placeMarkerKey, PinArt, PlaceBadge, PlaceBookmarkBadge, PlaceBookmarkDetails, PlaceGlyph, PlaceMetadata, PlacePin } from "./MapPlaces";
 import "./mapFeed.css";
 import "./mapItems.css";
 
@@ -124,10 +124,10 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     }
     const localBookmarks = [...viewportItems.items, ...(selectedItem ? [selectedItem] : [])];
     for (const item of localBookmarks) {
-      if (!item.place_id || !item.can_edit || item.source.entity_id !== actorId) continue;
+      if (!item.place_id || !item.can_edit || item.source.entity_id !== actorId || item.source.realm_type === "community") continue;
       const key = placeMarkerKey(item);
       const place = visible.get(key);
-      if (place) visible.set(key, { ...place, personal_bookmark_icon: item.use_custom_place_icon ? item.icon : null });
+      if (place) visible.set(key, { ...place, is_saved_by_viewer: true, personal_bookmark_icon: item.use_custom_place_icon ? item.icon : null });
     }
     return visible;
   }, [viewportItems.places, viewportItems.items, selectedItem, focusedPlace, placeDetails, actorId]);
@@ -145,7 +145,15 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   }, [viewportItems.items, selectedItem, placePins]);
   const ownBookmark = focusedPlaceId && viewportItems.items.find((item) =>
     item.place_id === focusedPlaceId && item.can_edit && item.source.entity_id === actorId);
+  const communitySource = scopeHandle && viewportItems.source?.realm_type === "community" ? viewportItems.source : undefined;
+  const communityBookmark = focusedPlaceId && communitySource && viewportItems.items.find((item) =>
+    item.place_id === focusedPlaceId && item.source.entity_id === communitySource.entity_id);
   const resolvedPlace = focusedPlace && placePins.get(placeMarkerKey(focusedPlace));
+  const bookmark = selectedItem || communityBookmark || ownBookmark;
+  const savedName = bookmark ? bookmark.name.trim() : "";
+  const bookmarkHeading = resolvedPlace && savedName && savedName !== resolvedPlace.name.trim()
+    ? { name: savedName, placeName: resolvedPlace.name } : undefined;
+  const editableBookmark = selectedItem || (communityBookmark && communityBookmark.can_edit ? communityBookmark : ownBookmark);
   const sharedDetails = (!selectedItem || selectedItem.source.type === "realm" || resolvedPlace?.realm_bookmarks) && resolvedPlace;
   const rendered = useRef<Point | null>(null);
   const animation = useRef(0);
@@ -746,19 +754,22 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
       optionsOpen={menu?.kind === "options"} onOptions={(event) => openMenu("options", event.currentTarget)}
       onClose={() => { setMenu(null); setSavingPlace(false); nav.selectPlace(null); setQuery(""); }}
       itemDetails={selectedItem && <ItemDetails item={selectedItem} hideSource={Boolean(sharedDetails)} />}
-      placeMetadata={sharedDetails && <PlaceMetadata place={sharedDetails} />}
+      bookmarkHeading={bookmarkHeading}
+      placeMetadata={resolvedPlace && <PlaceMetadata place={resolvedPlace} includeAddress={Boolean(bookmarkHeading)} />}
       placeDetails={sharedDetails && <PlaceBookmarkDetails key={sharedDetails.place_id} place={sharedDetails} handle={scopeHandle} />}
       itemIcon={resolvedPlace ? <span className="mf-place-detail-icon">
-        <PlaceGlyph type={resolvedPlace.type} icon={resolvedPlace.personal_bookmark_icon ?? resolvedPlace.realm_bookmark_icon} /></span> :
+        <PlaceGlyph type={resolvedPlace.type} icon={resolvedPlace.personal_bookmark_icon ?? resolvedPlace.realm_bookmark_icon} />
+        {resolvedPlace.is_saved_by_viewer && <PlaceBookmarkBadge />}
+      </span> :
         selectedItem ? <PinArt icon={selectedItem.icon} /> :
           displayedPlace?.type && displayedPlace.type !== "unknown" ? <PlaceGlyph type={displayedPlace.type} size={19} /> :
           <Icon n={displayedPlace?.dropped ? "push_pin" : "flag"} s={19} />}
       hideDestinationActions={savingPlace}
       onSavePlace={(!selectedItem || selectedItem.can_edit) ? () => {
-        if (!selectedItem && ownBookmark) selectItem(ownBookmark);
+        if (!selectedItem && editableBookmark) selectItem(editableBookmark);
         setMenu(null); setSavingPlace(true);
       } : undefined}
-      savePlaceLabel={selectedItem ? (selectedItem.place_id ? "Edit bookmark" : "Edit place") : ownBookmark ? "Edit bookmark" : displayedPlace?.dropped ? "Save place" : "Bookmark"}
+      savePlaceLabel={editableBookmark ? (editableBookmark.place_id ? "Edit bookmark" : "Edit place") : displayedPlace?.dropped ? "Save place" : "Bookmark"}
       onEnableLocation={() => save({ enable_location: true })}
       onTransport={selectTransport} onOverview={(index) => selected === index ? fit(routes[index]) : nav.setSelected(index)}
       onDirections={() => { nav.setOptions({ transport, avoid }); nav.setPreview(true); }}
