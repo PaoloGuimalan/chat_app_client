@@ -154,7 +154,8 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   const bookmarkHeading = resolvedPlace && savedName && savedName !== resolvedPlace.name.trim()
     ? { name: savedName, placeName: resolvedPlace.name } : undefined;
   const editableBookmark = selectedItem || (communityBookmark && communityBookmark.can_edit ? communityBookmark : ownBookmark);
-  const sharedDetails = (!selectedItem || selectedItem.source.type === "realm" || resolvedPlace?.realm_bookmarks) && resolvedPlace;
+  const sharedDetails = (!selectedItem || selectedItem.source.type === "realm" || resolvedPlace?.is_saved_by_viewer ||
+    resolvedPlace?.realm_bookmarks || resolvedPlace?.connection_bookmarks) && resolvedPlace;
   const rendered = useRef<Point | null>(null);
   const animation = useRef(0);
   const cameraGesture = useRef(false);

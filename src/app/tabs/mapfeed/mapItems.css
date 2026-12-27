@@ -92,13 +92,16 @@
 .mf-place-verification[data-verified=true], .mf-place-verification[data-verified=true] > svg { color: var(--brand); }
 .mf-place-connection-details { border-top: 1px solid var(--border); padding-top: 8px; font-size: var(--fs-caption, 12px); }
 .mf-place-connection-summary { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
-.mf-place-connection-avatars { display: flex; flex: none; }
+.mf-place-connection-avatars { display: inline-flex; vertical-align: middle; margin-inline-end: 6px; }
 .mf-place-connection-avatars > span + span { margin-left: -4px; }
 .mf-place-connection-summary small { min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.mf-place-connection-summary > .mf-place-see-all {
+.mf-place-connection-summary strong { color: var(--text); }
+.mf-place-bookmark-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.mf-place-see-all {
   display: inline-flex; align-items: center; gap: 2px; flex: none; margin-left: auto; min-height: 30px; padding: 0 2px 0 6px;
   border: 0; border-radius: var(--r-xs); background: none; color: var(--brand); font-size: inherit; font-weight: 700;
 }
+.mf-place-bookmark-actions .mf-place-see-all { margin-left: 0; }
 .mf-place-see-all:hover { background: var(--brand-soft); }
 .mf-place-bookmarks-dialog {
   position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%); margin: 0;

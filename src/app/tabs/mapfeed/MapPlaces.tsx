@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { FaMapLocationDot } from "react-icons/fa6";
 import { GiPalmTree } from "react-icons/gi";
 import { RiVerifiedBadgeFill } from "react-icons/ri";
@@ -89,32 +89,52 @@ function ConnectionAvatar({ person }: { person: ItemSource }) {
 
 const bookmarkCount = (count: number, source: "connections" | "realms") =>
   source === "connections" ? `${count} ${count === 1 ? "connection" : "connections"}` :
-    `${count} ${count === 1 ? "bookmark" : "bookmarks"}`;
+    `${count} ${count === 1 ? "community" : "communities"}`;
 
 export function PlaceBookmarkDetails({ place, handle }: { place: Place; handle?: string }) {
-  return <>
-    {place.realm_bookmarks?.people.length ? <BookmarkSummary place={place} source="realms" handle={handle} /> : null}
-    {place.connection_bookmarks?.people.length ? <BookmarkSummary place={place} source="connections" handle={handle} /> : null}
-  </>;
+  const groups = (["realms", "connections"] as const).flatMap((source) => {
+    const bookmarks = source === "realms" ? place.realm_bookmarks : place.connection_bookmarks;
+    return bookmarks?.people.length ? [{ source, bookmarks }] : [];
+  });
+  if (!place.is_saved_by_viewer && !groups.length) return null;
+  const subjects = [
+    ...(place.is_saved_by_viewer ? [{ key: "you", name: "You", people: [] }] : []),
+    ...groups.map(({ source, bookmarks }) => ({
+      key: source, people: bookmarks.people.slice(0, 3),
+      name: bookmarks.count === 1 ? bookmarks.people[0].name : bookmarkCount(bookmarks.count, source),
+    })),
+  ];
+  const lists = groups.filter(({ bookmarks }) => bookmarks.count > 1);
+  const placeId = place.place_id;
+  const listButtons = placeId && lists.map(({ source, bookmarks }) =>
+    <BookmarkListButton key={source} placeId={placeId} name={place.name} count={bookmarks.count}
+      source={source} handle={handle} label={lists.length === 1 ? "See all" : source === "realms" ? "See communities" : "See connections"} />);
+  return <div className="mf-place-connection-details">
+    <strong>Bookmarked by</strong>
+    <div className="mf-place-connection-summary">
+      <small>{subjects.map(({ key, name, people }, index) => <Fragment key={key}>
+        {index > 0 && (index === subjects.length - 1 ? (subjects.length === 3 ? ", and " : " and ") : ", ")}
+        <strong>{people.length > 0 && <span className="mf-place-connection-avatars" aria-hidden="true">
+          {people.map((person) => <ConnectionAvatar key={person.entity_id} person={person} />)}
+        </span>}{name}</strong>
+      </Fragment>)}{subjects.length > 1 ? "." : ""}</small>
+      {lists.length === 1 && listButtons}
+    </div>
+    {lists.length > 1 && <div className="mf-place-bookmark-actions">{listButtons}</div>}
+  </div>;
 }
 
-function BookmarkSummary({ place, source, handle }: { place: Place; source: "connections" | "realms"; handle?: string }) {
+function BookmarkListButton({ placeId, name, count, source, handle, label }: {
+  placeId: string; name: string; count: number; source: "connections" | "realms"; handle?: string; label: string;
+}) {
   const [showAll, setShowAll] = useState(false);
-  const bookmarks = source === "connections" ? place.connection_bookmarks : place.realm_bookmarks;
-  if (!bookmarks?.people.length) return null;
-  return <div className="mf-place-connection-details">
-    <strong>{source === "connections" ? "Bookmarked by connections" : "Bookmarked by"}</strong>
-    <div className="mf-place-connection-summary">
-      <span className="mf-place-connection-avatars" aria-hidden="true">
-        {bookmarks.people.map((person) => <ConnectionAvatar key={person.entity_id} person={person} />)}
-      </span>
-      <small>{bookmarks.count === 1 ? bookmarks.people[0].name : bookmarkCount(bookmarks.count, source)}</small>
-      {bookmarks.count > 1 && place.place_id && <button type="button" className="mf-place-see-all"
-        aria-haspopup="dialog" onClick={() => setShowAll(true)}>See all <Icon n="chevron_right" s={16} /></button>}
-    </div>
-    {showAll && place.place_id && <PlaceBookmarksDialog placeId={place.place_id} name={place.name}
-      source={source} handle={handle} initialCount={bookmarks.count} onClose={() => setShowAll(false)} />}
-  </div>;
+  return <>
+    <button type="button" className="mf-place-see-all" aria-haspopup="dialog" onClick={() => setShowAll(true)}>
+      {label} <Icon n="chevron_right" s={16} />
+    </button>
+    {showAll && <PlaceBookmarksDialog placeId={placeId} name={name}
+      source={source} handle={handle} initialCount={count} onClose={() => setShowAll(false)} />}
+  </>;
 }
 
 function PlaceBookmarksDialog({ placeId, name, initialCount, source, handle, onClose }: {
@@ -164,7 +184,7 @@ function PlaceBookmarksDialog({ placeId, name, initialCount, source, handle, onC
   return <dialog className="mf-place-bookmarks-dialog" ref={dialog} aria-labelledby={titleId} aria-describedby={subtitleId}
     onCancel={(event) => { event.preventDefault(); dismiss(); }}>
     <header>
-      <div><h2 id={titleId}>{source === "connections" ? "Bookmarked by connections" : "Bookmarked by"}</h2>
+      <div><h2 id={titleId}>Bookmarked by</h2>
         <small id={subtitleId}>{name} · {bookmarkCount(count, source)}</small></div>
       <button type="button" className="mf-mini" aria-label={source === "connections" ? "Close connections" : "Close bookmarks"} onClick={dismiss}><Icon n="close" s={18} /></button>
     </header>
