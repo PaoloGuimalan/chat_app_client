@@ -49,11 +49,70 @@
   background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-sm);
 }
 .mf-place-detail-icon { position: relative; display: grid; place-items: center; color: var(--mf-place-ink); }
-.mf-place-detail-icon > .mf-place-badge { top: -9px; right: -10px; }
+.mf-choice-icon:has(.mf-place-detail-icon) { background: var(--mf-place-bg); }
 .mf-choice-icon.mf-place-search-icon {
   position: relative; background: var(--mf-place-bg); color: var(--mf-place-ink);
 }
 .mf-place-search-icon > .mf-place-badge { top: -3px; right: -3px; }
+.mf-place-connections {
+  position: absolute; left: 18px; bottom: -6px; display: flex; align-items: center; pointer-events: none;
+}
+.mf-place-connection-avatar {
+  display: inline-flex; flex: none; position: relative; z-index: 1; border: 2px solid var(--surface);
+  border-radius: 50%; box-shadow: var(--shadow-sm);
+}
+.mf-place-connection-count {
+  margin-left: -3px; padding: 0 4px 0 5px; border: 1px solid var(--border); border-radius: 9px;
+  background: var(--surface); color: var(--text); font-size: 9px; font-weight: 700; white-space: nowrap;
+  box-shadow: var(--shadow-sm);
+}
+.mf-place-metadata {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 8px 0;
+  border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-2);
+  font-size: var(--fs-caption, 12px);
+}
+.mf-place-metadata > div { min-width: 0; padding: 0 10px; }
+.mf-place-metadata > div + div { border-left: 1px solid var(--border); }
+.mf-place-metadata dt { color: var(--text-2); }
+.mf-place-metadata dd { margin: 3px 0 0; font-weight: 650; overflow-wrap: anywhere; }
+.mf-place-verification { display: flex; align-items: center; gap: 5px; color: var(--text-2); }
+.mf-place-verification > svg { flex: none; color: var(--text-3); }
+.mf-place-verification[data-verified=true], .mf-place-verification[data-verified=true] > svg { color: var(--brand); }
+.mf-place-connection-details { border-top: 1px solid var(--border); padding-top: 8px; font-size: var(--fs-caption, 12px); }
+.mf-place-connection-summary { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.mf-place-connection-avatars { display: flex; flex: none; }
+.mf-place-connection-avatars > span + span { margin-left: -4px; }
+.mf-place-connection-summary small { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.mf-place-connection-summary > .mf-place-see-all {
+  display: inline-flex; align-items: center; gap: 2px; flex: none; margin-left: auto; min-height: 30px; padding: 0 2px 0 6px;
+  border: 0; border-radius: var(--r-xs); background: none; color: var(--brand); font-size: inherit; font-weight: 700;
+}
+.mf-place-see-all:hover { background: var(--brand-soft); }
+.mf-place-bookmarks-dialog {
+  position: fixed; inset: 50% auto auto 50%; transform: translate(-50%, -50%); margin: 0;
+  width: min(420px, calc(100% - 32px)); max-height: min(560px, calc(100dvh - 32px)); padding: 0;
+  overflow: hidden; color: var(--text); background: var(--surface); font-family: inherit;
+  border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md);
+}
+.mf-place-bookmarks-dialog[open] { display: flex; flex-direction: column; }
+.mf-place-bookmarks-dialog::backdrop { background: rgb(0 0 0 / 30%); }
+.mf-place-bookmarks-dialog > header {
+  display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 12px 15px;
+  border-bottom: 1px solid var(--border);
+}
+.mf-place-bookmarks-dialog h2 { white-space: normal; overflow-wrap: anywhere; }
+.mf-place-bookmarks-dialog small { overflow-wrap: anywhere; }
+.mf-place-bookmarks-scroll { min-height: 0; overflow: auto; padding: 0 15px 10px; overscroll-behavior: contain; }
+.mf-place-bookmarks-scroll ul { list-style: none; margin: 0; padding: 0; }
+.mf-place-bookmarks-scroll li {
+  display: flex; align-items: center; gap: 8px; padding: 8px 0; min-height: 46px; border-bottom: 1px solid var(--border);
+}
+.mf-place-bookmarks-scroll li strong { min-width: 0; overflow-wrap: anywhere; font-size: var(--fs-label, 13px); }
+.mf-place-bookmarks-scroll :is(p, button, .mf-place-bookmarks-status) { margin-top: 8px; }
+.mf-root[data-mobile=true] .mf-place-bookmarks-dialog {
+  inset: auto 0 0; transform: none; width: 100%; max-height: 70dvh;
+  border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: env(safe-area-inset-bottom);
+}
 .mf-source-name { display: inline-flex; max-width: 100%; min-width: 0; vertical-align: middle; }
 .mf-source-name > span { min-width: 0; max-width: 100%; }
 .mf-source-name > span > span:first-child {

@@ -51,6 +51,14 @@ export async function getItemSources(signal: AbortSignal) {
 export async function getItemIcons(signal: AbortSignal) {
   return (await firstPartyClient.get<{ icons: ItemIcon[] }>(url("pin-icons/"), options(signal))).data.icons;
 }
+export async function getPlaceDetails(id: string, signal: AbortSignal) {
+  return (await firstPartyClient.get<Place>(url("places/" + encodeURIComponent(id) + "/"), options(signal))).data;
+}
+export async function getPlaceBookmarks(id: string, page: number, signal: AbortSignal) {
+  return (await firstPartyClient.get<Page<ItemSource> & { count: number }>(
+    url("places/" + encodeURIComponent(id) + "/bookmarks/"), { ...options(signal), params: { page } },
+  )).data;
+}
 export async function getItems(filter: Record<string, string>, page: number, signal: AbortSignal) {
   return (await firstPartyClient.get<Page<MapItem>>(url("items/"), { ...options(signal), params: { ...filter, page } })).data;
 }
@@ -97,7 +105,7 @@ function groundFootprint(map: LibreMap, bounds: ReturnType<LibreMap["getBounds"]
   return JSON.stringify(footprint.map((point) => point.wrap().toArray()));
 }
 
-export function useViewportItems(map: LibreMap | null, handle: string | undefined, revision: number) {
+export function useViewportItems(map: LibreMap | null, handle: string | undefined, revision: string) {
   const [items, setItems] = useState<MapItem[]>([]);
   const [places, setPlaces] = useState<Place[]>([]);
   const [source, setSource] = useState<ItemSource | null>(null);

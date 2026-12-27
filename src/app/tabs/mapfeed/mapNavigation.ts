@@ -1,11 +1,14 @@
 import envs from "@/reusables/hooks/env_configs";
 import { firstPartyClient } from "@/reusables/hooks/requests";
+import type { ItemSource } from "./mapItems";
 
 export type Point = [longitude: number, latitude: number];
 export type Focus = "free" | "follow" | "auto";
 export type Transport = "drive" | "motorcycle" | "scooter" | "walk" | "hike" | "transit";
 export type Avoid = "tolls" | "ferries" | "highways";
 export type NavigationAudio = "Voice" | "Tone" | "Off";
+export type PlaceType = "amenity" | "building" | "street" | "suburb" | "district" | "postcode" |
+  "city" | "county" | "state" | "country" | "unknown";
 
 export interface Place {
   longitude: number;
@@ -16,6 +19,8 @@ export interface Place {
   place_id?: string | null;
   place_token?: string;
   is_verified?: boolean;
+  type?: PlaceType;
+  connection_bookmarks?: { count: number; people: ItemSource[] } | null;
 }
 
 export interface RouteStep {
@@ -88,7 +93,7 @@ export function isPlace(value: unknown): value is Place {
 }
 
 const url = (resource: string) => `${envs.USER_SERVICE_API}/api/maps/${resource}`;
-const requestOptions = (signal: AbortSignal) => ({
+const requestOptions = (signal?: AbortSignal) => ({
   headers: { "x-access-token": localStorage.getItem("authtoken") },
   timeout: 45000,
   signal,
@@ -100,6 +105,12 @@ export async function searchPlaces(query: string, signal: AbortSignal) {
   });
   if (!Array.isArray(data?.places)) throw new Error("Invalid place results.");
   return data.places.filter(isPlace);
+}
+
+export async function saveRouteDestination(placeToken: string) {
+  const { data } = await firstPartyClient.post<Place>(url("places/destination/"),
+    { place_token: placeToken }, { ...requestOptions(), timeout: 12000 });
+  return data;
 }
 
 export async function requestRoutes(

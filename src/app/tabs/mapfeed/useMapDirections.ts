@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ICoordinatesAnchor } from "@/reusables/vars/interfaces";
 import {
   distance, isPoint, mapRequestError, matchRoute, measureRoute, pointOf, readNavigationAudio,
-  readTrip, requestRoutes, writeMapCache,
-  type Avoid, type Place, type Point, type Route, type Transport,
+  readTrip, requestRoutes, saveRouteDestination, writeMapCache,
+  type Avoid, type Place, type Point, type Route, type Transport, type Trip,
 } from "./mapNavigation";
 
 interface TripProgress {
@@ -17,6 +17,7 @@ interface TripProgress {
 export function useMapDirections(account: string, location: ICoordinatesAnchor | null) {
   const tripKey = `chatterloop:map-active-trip:${account}`;
   const [trip, setTrip] = useState(() => readTrip(tripKey));
+  const activeTrip = useRef(trip);
   const [place, setPlace] = useState<Place | null>(null);
   const [preview, setPreview] = useState(false);
   const [routes, setRoutes] = useState<Route[]>([]);
@@ -34,7 +35,8 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
   const reroute = useRef<AbortController | null>(null);
   const cue = useRef(-1);
   const audio = useRef<AudioContext | null>(null);
-  const path = useMemo(() => trip && measureRoute(trip.route), [trip]);
+  const activeRoute = trip?.route;
+  const path = useMemo(() => activeRoute && measureRoute(activeRoute), [activeRoute]);
   const ready = Boolean(location);
   const latitude = place?.latitude;
   const longitude = place?.longitude;
@@ -69,19 +71,41 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
     cue.current = -1;
     setProgress(null);
     return () => { reroute.current?.abort(); reroute.current = null; };
-  }, [trip]);
+  }, [activeRoute]);
 
   useEffect(() => () => {
     if (cue.current >= 0) window.speechSynthesis?.cancel();
     if (audio.current) void audio.current.close().catch(() => undefined);
   }, []);
 
+  function commitTrip(next: Trip | null) {
+    activeTrip.current = next;
+    writeMapCache(tripKey, next && {
+      ...next, place: { ...next.place, connection_bookmarks: undefined },
+    });
+    setTrip(next);
+  }
+
+  const routeDestination = trip?.place;
+  useEffect(() => {
+    if (!routeDestination?.place_token || routeDestination.place_id || routeDestination.dropped) return;
+    let relevant = true;
+    void saveRouteDestination(routeDestination.place_token).then((saved) => {
+      const current = activeTrip.current;
+      if (!relevant || current?.place !== routeDestination || !saved.place_id) return;
+      commitTrip({ ...current, place: { ...routeDestination, place_id: saved.place_id,
+        type: saved.type ?? routeDestination.type, is_verified: saved.is_verified, place_token: undefined } });
+    }).catch(() => { /* Saving a Place does not interrupt the active route. */ });
+    return () => { relevant = false; };
+  // Register once per selected destination, including a restored active trip.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeDestination, tripKey]);
+
   function finish(message = "") {
     reroute.current?.abort();
     reroute.current = null;
-    writeMapCache(tripKey, null);
     if (cue.current >= 0) window.speechSynthesis?.cancel();
-    setTrip(null);
+    commitTrip(null);
     setPlace(null);
     setPreview(false);
     setRoutes([]);
@@ -185,9 +209,9 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
     requestRoutes(point, trip.place, trip.transport, trip.avoid, "reroute", controller.signal)
       .then(([route]) => {
         if (controller.signal.aborted) return;
-        const next = { ...trip, route, origin: point };
-        writeMapCache(tripKey, next);
-        setTrip(next);
+        const current = activeTrip.current;
+        if (!current || current.route !== trip.route) return;
+        commitTrip({ ...current, route, origin: point });
         setNotice("");
       }).catch((reason: unknown) => {
         if (controller.signal.aborted) return;
@@ -214,7 +238,7 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
 
   function start() {
     const route = routes[selected];
-    if (!route || !place || !location) return;
+    if (!route || !place || !location || activeTrip.current) return;
     if (window.AudioContext) {
       try {
         audio.current ??= new AudioContext();
@@ -223,8 +247,7 @@ export function useMapDirections(account: string, location: ICoordinatesAnchor |
     }
     const next = { place, route, origin: pointOf(location), ...options };
     drift.current.retryAt = 0;
-    writeMapCache(tripKey, next);
-    setTrip(next);
+    commitTrip(next);
     setPreview(false);
     setNotice("");
   }

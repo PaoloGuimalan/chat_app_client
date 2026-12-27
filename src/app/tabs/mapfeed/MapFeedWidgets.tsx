@@ -5,6 +5,7 @@ import type { AuthenticationInterface, IRealmProfileInfo } from "@/reusables/var
 import { GetProfileInfo } from "@/reusables/hooks/requests";
 import CachedImage from "@/app/reusables/cachers/CachedImage";
 import { avoidLabels, casualTransports, transports, type Avoid, type Place, type Transport } from "./mapNavigation";
+import { PlaceGlyph } from "./MapPlaces";
 import type { useMapDirections } from "./useMapDirections";
 
 const metersText = (value: number) => value < 1000 ? Math.round(value) + " m" : (value / 1000).toFixed(1) + " km";
@@ -75,7 +76,9 @@ export function MapLocationOverlays({ auth, place, navigating, located, showProf
     <button className="mf-destination" ref={pinRef} type="button" hidden title="Focus destination"
       aria-label="Focus destination" onClick={onPlace}>
       <span className="mf-destination-card mf-surface">
-        <span className="mf-choice-icon"><Icon n={place?.dropped ? "push_pin" : "flag"} s={20} /></span>
+        <span className="mf-choice-icon">{place?.type && place.type !== "unknown"
+          ? <PlaceGlyph type={place.type} size={20} />
+          : <Icon n={place?.dropped ? "push_pin" : "flag"} s={20} />}</span>
         {!navigating && place && <span className="mf-destination-copy"><strong>{place.name}</strong><small>{place.address}</small></span>}
       </span>
     </button>
@@ -106,7 +109,7 @@ export function Instruction({ nav }: { nav: ReturnType<typeof useMapDirections> 
 
 export function RoutePanel({ nav, panelRef, mode, driving, avoid, locationEnabled, hasLocation, locationError,
   onOptions, optionsOpen, onClose, onEnableLocation, onTransport, onOverview, onDirections, onStart, onEnd,
-  itemDetails, itemIcon, onSavePlace, savePlaceLabel, hideDestinationActions,
+  itemDetails, placeMetadata, placeDetails, itemIcon, onSavePlace, savePlaceLabel, hideDestinationActions,
 }: {
   nav: ReturnType<typeof useMapDirections>; panelRef: RefObject<HTMLElement>;
   mode: Transport; driving: boolean; avoid: Avoid[];
@@ -114,7 +117,8 @@ export function RoutePanel({ nav, panelRef, mode, driving, avoid, locationEnable
   onOptions: (event: MouseEvent<HTMLButtonElement>) => void; optionsOpen: boolean;
   onClose: () => void; onEnableLocation: () => void; onTransport: (transport: Transport) => void;
   onOverview: (index: number) => void; onDirections: () => void; onStart: () => void; onEnd: () => void;
-  itemDetails?: ReactNode; itemIcon?: ReactNode; onSavePlace?: () => void; savePlaceLabel?: string;
+  itemDetails?: ReactNode; placeMetadata?: ReactNode; placeDetails?: ReactNode; itemIcon?: ReactNode;
+  onSavePlace?: () => void; savePlaceLabel?: string;
   hideDestinationActions?: boolean;
 }) {
   const { trip, displayedPlace, path, progress, preview, routes, selected } = nav;
@@ -158,11 +162,13 @@ export function RoutePanel({ nav, panelRef, mode, driving, avoid, locationEnable
         </>}
     </> : <>
       {itemDetails}
+      {placeMetadata}
       {!hideDestinationActions && <div className="mf-item-actions">
         <Btn type="button" iconL="directions" block size="lg" onClick={onDirections}>Directions</Btn>
-        {onSavePlace && <Btn type="button" iconL={savePlaceLabel === "Edit place" ? "bookmark" : "bookmark_border"}
+        {onSavePlace && <Btn type="button" iconL={savePlaceLabel?.startsWith("Edit ") ? "bookmark" : "bookmark_border"}
           variant="soft" block size="lg" onClick={onSavePlace}>{savePlaceLabel ?? "Save place"}</Btn>}
       </div>}
+      {placeDetails}
     </>}
   </section>;
 }
