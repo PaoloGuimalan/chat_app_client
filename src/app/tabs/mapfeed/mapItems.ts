@@ -18,9 +18,11 @@ export interface MapItem extends Place {
   id: string; description: string; icon_key: string; icon: ItemIcon;
   audience: Audience; source: ItemSource; can_edit: boolean; priority?: ItemPriority;
   place?: Place | null;
+  use_custom_place_icon?: boolean;
 }
 export interface ItemDraft extends Place {
   id?: string; description: string; icon_key: string; audience: Audience; entity_id?: string; priority: ItemPriority;
+  use_custom_place_icon?: boolean;
 }
 interface Page<T> { results: T[]; next: string | null }
 interface Sources extends Page<ItemSource> { personal: ItemSource }
@@ -51,20 +53,23 @@ export async function getItemSources(signal: AbortSignal) {
 export async function getItemIcons(signal: AbortSignal) {
   return (await firstPartyClient.get<{ icons: ItemIcon[] }>(url("pin-icons/"), options(signal))).data.icons;
 }
-export async function getPlaceDetails(id: string, signal: AbortSignal) {
-  return (await firstPartyClient.get<Place>(url("places/" + encodeURIComponent(id) + "/"), options(signal))).data;
+export async function getPlaceDetails(id: string, signal: AbortSignal, handle?: string) {
+  return (await firstPartyClient.get<Place>(url("places/" + encodeURIComponent(id) + "/"),
+    { ...options(signal), params: { handle } })).data;
 }
-export async function getPlaceBookmarks(id: string, page: number, signal: AbortSignal) {
+export async function getPlaceBookmarks(id: string, page: number, signal: AbortSignal,
+  source: "connections" | "realms", handle?: string,
+) {
   return (await firstPartyClient.get<Page<ItemSource> & { count: number }>(
-    url("places/" + encodeURIComponent(id) + "/bookmarks/"), { ...options(signal), params: { page } },
+    url("places/" + encodeURIComponent(id) + "/bookmarks/"), { ...options(signal), params: { page, source, handle } },
   )).data;
 }
 export async function getItems(filter: Record<string, string>, page: number, signal: AbortSignal) {
   return (await firstPartyClient.get<Page<MapItem>>(url("items/"), { ...options(signal), params: { ...filter, page } })).data;
 }
 export async function saveMapItem(draft: ItemDraft, existing?: MapItem) {
-  const { name, description, address, icon_key, audience, priority, place_id, place_token } = draft;
-  const fields = { name, description, address, icon_key, audience, priority };
+  const { name, description, address, icon_key, audience, priority, place_id, place_token, use_custom_place_icon } = draft;
+  const fields = { name, description, address, icon_key, audience, priority, use_custom_place_icon };
   const response = existing
     ? await firstPartyClient.patch<MapItem>(url("items/" + existing.id + "/"), fields, options())
     : await firstPartyClient.post<MapItem>(url("items/"), { ...fields, id: draft.id, entity_id: draft.entity_id, place_id, place_token,

@@ -1,4 +1,6 @@
+import { useEffect, useId, useRef, useState } from "react";
 import { FaMapLocationDot } from "react-icons/fa6";
+import { GiPalmTree } from "react-icons/gi";
 import { RiVerifiedBadgeFill } from "react-icons/ri";
 import {
   MdAccountTree, MdCorporateFare, MdFlag, MdGridView, MdHolidayVillage, MdLocationCity,
@@ -6,7 +8,7 @@ import {
 } from "react-icons/md";
 import type { IconType } from "react-icons";
 import { Avatar, Btn, Icon } from "@/reusables/design";
-import { getPlaceBookmarks, type ItemSource } from "./mapItems";
+import { getPlaceBookmarks, type ItemIcon, type ItemSource } from "./mapItems";
 import type { Place, PlaceType } from "./mapNavigation";
 
 export const placeMarkerKey = (place: Place) => `place:${place.place_id}`;
@@ -31,7 +33,25 @@ const placeTypeLabels: Record<PlaceType, string> = {
   state: "State / province", country: "Country", unknown: "Unknown",
 };
 
-export function PlaceGlyph({ type = "unknown", size = 21 }: { type?: PlaceType; size?: number }) {
+export function PinArt({ icon, size = 20 }: { icon?: ItemIcon; size?: number }) {
+  const tintId = useId();
+  if (!icon?.image_url) {
+    if (icon?.glyph === "palm_tree") return <GiPalmTree size={size} aria-hidden="true" />;
+    return <Icon n={icon?.glyph || "location_on"} s={size} />;
+  }
+  return <span className="mf-pin-art" style={{ width: size, height: size }}>
+    <svg aria-hidden="true" width={0} height={0}>
+      <filter id={tintId} colorInterpolationFilters="sRGB">
+        <feFlood floodColor="currentColor" />
+        <feComposite in2="SourceAlpha" operator="in" />
+      </filter>
+    </svg>
+    <img src={icon.image_url} style={{ filter: `url("#${tintId}")` }} alt="" />
+  </span>;
+}
+
+export function PlaceGlyph({ type = "unknown", size = 21, icon }: { type?: PlaceType; size?: number; icon?: ItemIcon | null }) {
+  if (icon) return <PinArt icon={icon} size={size} />;
   const Glyph = Object.prototype.hasOwnProperty.call(placeGlyphs, type) ? placeGlyphs[type] : placeGlyphs.unknown;
   return <Glyph size={size} aria-hidden="true" />;
 }
@@ -59,29 +79,38 @@ function ConnectionAvatar({ person }: { person: ItemSource }) {
   </span>;
 }
 
-const connectionCount = (count: number) => `${count} ${count === 1 ? "connection" : "connections"}`;
+const bookmarkCount = (count: number, source: "connections" | "realms") =>
+  source === "connections" ? `${count} ${count === 1 ? "connection" : "connections"}` :
+    `${count} ${count === 1 ? "bookmark" : "bookmarks"}`;
 
-export function PlaceConnectionDetails({ place }: { place: Place }) {
+export function PlaceBookmarkDetails({ place, handle }: { place: Place; handle?: string }) {
+  return <>
+    {place.realm_bookmarks?.people.length ? <BookmarkSummary place={place} source="realms" handle={handle} /> : null}
+    {place.connection_bookmarks?.people.length ? <BookmarkSummary place={place} source="connections" handle={handle} /> : null}
+  </>;
+}
+
+function BookmarkSummary({ place, source, handle }: { place: Place; source: "connections" | "realms"; handle?: string }) {
   const [showAll, setShowAll] = useState(false);
-  const bookmarks = place.connection_bookmarks;
+  const bookmarks = source === "connections" ? place.connection_bookmarks : place.realm_bookmarks;
   if (!bookmarks?.people.length) return null;
   return <div className="mf-place-connection-details">
-    <strong>Bookmarked by connections</strong>
+    <strong>{source === "connections" ? "Bookmarked by connections" : "Bookmarked by"}</strong>
     <div className="mf-place-connection-summary">
       <span className="mf-place-connection-avatars" aria-hidden="true">
         {bookmarks.people.map((person) => <ConnectionAvatar key={person.entity_id} person={person} />)}
       </span>
-      <small>{bookmarks.count === 1 ? bookmarks.people[0].name : connectionCount(bookmarks.count)}</small>
+      <small>{bookmarks.count === 1 ? bookmarks.people[0].name : bookmarkCount(bookmarks.count, source)}</small>
       {bookmarks.count > 1 && place.place_id && <button type="button" className="mf-place-see-all"
         aria-haspopup="dialog" onClick={() => setShowAll(true)}>See all <Icon n="chevron_right" s={16} /></button>}
     </div>
     {showAll && place.place_id && <PlaceBookmarksDialog placeId={place.place_id} name={place.name}
-      initialCount={bookmarks.count} onClose={() => setShowAll(false)} />}
+      source={source} handle={handle} initialCount={bookmarks.count} onClose={() => setShowAll(false)} />}
   </div>;
 }
 
-function PlaceBookmarksDialog({ placeId, name, initialCount, onClose }: {
-  placeId: string; name: string; initialCount: number; onClose: () => void;
+function PlaceBookmarksDialog({ placeId, name, initialCount, source, handle, onClose }: {
+  placeId: string; name: string; initialCount: number; source: "connections" | "realms"; handle?: string; onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -104,7 +133,7 @@ function PlaceBookmarksDialog({ placeId, name, initialCount, onClose }: {
     const abort = new AbortController();
     setLoading(true);
     setError(false);
-    void getPlaceBookmarks(placeId, page, abort.signal).then((response) => {
+    void getPlaceBookmarks(placeId, page, abort.signal, source, handle).then((response) => {
       if (abort.signal.aborted) return;
       setCount(response.count);
       setMore(Boolean(response.next));
@@ -117,7 +146,7 @@ function PlaceBookmarksDialog({ placeId, name, initialCount, onClose }: {
       if (!abort.signal.aborted) setLoading(false);
     });
     return () => abort.abort();
-  }, [placeId, page, retry]);
+  }, [placeId, page, retry, source, handle]);
 
   function dismiss() {
     dialog.current?.close();
@@ -127,8 +156,9 @@ function PlaceBookmarksDialog({ placeId, name, initialCount, onClose }: {
   return <dialog className="mf-place-bookmarks-dialog" ref={dialog} aria-labelledby={titleId} aria-describedby={subtitleId}
     onCancel={(event) => { event.preventDefault(); dismiss(); }}>
     <header>
-      <div><h2 id={titleId}>Bookmarked by connections</h2><small id={subtitleId}>{name} · {connectionCount(count)}</small></div>
-      <button type="button" className="mf-mini" aria-label="Close connections" onClick={dismiss}><Icon n="close" s={18} /></button>
+      <div><h2 id={titleId}>{source === "connections" ? "Bookmarked by connections" : "Bookmarked by"}</h2>
+        <small id={subtitleId}>{name} · {bookmarkCount(count, source)}</small></div>
+      <button type="button" className="mf-mini" aria-label={source === "connections" ? "Close connections" : "Close bookmarks"} onClick={dismiss}><Icon n="close" s={18} /></button>
     </header>
     <div className="mf-place-bookmarks-scroll">
       <ul>
@@ -137,25 +167,24 @@ function PlaceBookmarksDialog({ placeId, name, initialCount, onClose }: {
           <strong>{person.name}</strong>
         </li>)}
       </ul>
-      {loading && <p role="status">Loading connections…</p>}
+      {loading && <p role="status">Loading bookmarks…</p>}
       {error && <div className="mf-place-bookmarks-status">
-        <p role="alert">Couldn’t load connections.</p>
+        <p role="alert">Couldn’t load bookmarks.</p>
         <Btn type="button" variant="outline" onClick={() => setRetry((value) => value + 1)}>Try again</Btn>
       </div>}
-      {!loading && !error && !people.length && <p>No connections have shared a bookmark here.</p>}
+      {!loading && !error && !people.length && <p>No shared bookmarks here.</p>}
       {!loading && !error && more && <Btn type="button" variant="outline" onClick={() => setPage((value) => value + 1)}>Load more</Btn>}
     </div>
   </dialog>;
 }
 
 export function PlacePin({ place, selected, onClick }: { place: Place; selected: boolean; onClick: () => void }) {
-  const bookmarks = place.connection_bookmarks;
-  const person = bookmarks?.people[0];
-  const count = bookmarks?.count ?? 0;
-  const label = count ? `${place.name}, bookmarked by ${count} ${count === 1 ? "connection" : "connections"}` : place.name;
+  const person = place.realm_bookmarks?.people[0] ?? place.connection_bookmarks?.people[0];
+  const count = (place.realm_bookmarks?.count ?? 0) + (place.connection_bookmarks?.count ?? 0);
+  const label = person ? `${place.name}, bookmarked by ${person.name}${count > 1 ? ` and ${count - 1} more` : ""}` : place.name;
   return <button type="button" className="mf-place-pin" data-item={placeMarkerKey(place)} title={place.name}
     aria-label={label} aria-pressed={selected} hidden onClick={onClick}>
-    <PlaceGlyph type={place.type} />
+    <PlaceGlyph type={place.type} icon={place.personal_bookmark_icon ?? place.realm_bookmark_icon} />
     <PlaceBadge verified={place.is_verified} />
     {person && <span className="mf-place-connections" aria-hidden="true">
       <ConnectionAvatar person={person} />
@@ -163,5 +192,3 @@ export function PlacePin({ place, selected, onClick }: { place: Place; selected:
     </span>}
   </button>;
 }
-
-import { useEffect, useId, useRef, useState } from "react";

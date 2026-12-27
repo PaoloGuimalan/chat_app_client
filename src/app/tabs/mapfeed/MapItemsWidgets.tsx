@@ -3,31 +3,12 @@ import { createPortal } from "react-dom";
 import { Avatar, Btn, Icon, PageFlag } from "@/reusables/design";
 import { ContributionName } from "@/app/reusables/ContributionAuthor";
 import { Link } from "react-router-dom";
-import { GiPalmTree } from "react-icons/gi";
 import {
   audienceLabel, deleteMapItem, getItemIcons, getItemSources, getItems, itemError, itemPriorities, priorityLabel, saveMapItem,
   type Audience, type ItemIcon, type ItemPriority, type ItemSource, type MapItem,
 } from "./mapItems";
 import type { Place } from "./mapNavigation";
-import { PlaceBadge } from "./MapPlaces";
-
-export function PinArt({ icon, size = 20 }: { icon?: ItemIcon; size?: number }) {
-  const tintId = useId();
-  if (!icon?.image_url) {
-    if (icon?.glyph === "palm_tree") return <GiPalmTree size={size} aria-hidden="true" />;
-    return <Icon n={icon?.glyph || "location_on"} s={size} />;
-  }
-
-  return <span className="mf-pin-art" style={{ width: size, height: size }}>
-    <svg aria-hidden="true" width={0} height={0}>
-      <filter id={tintId} colorInterpolationFilters="sRGB">
-        <feFlood floodColor="currentColor" />
-        <feComposite in2="SourceAlpha" operator="in" />
-      </filter>
-    </svg>
-    <img src={icon.image_url} style={{ filter: `url("#${tintId}")` }} alt="" />
-  </span>;
-}
+import { PinArt, PlaceBadge, PlaceGlyph } from "./MapPlaces";
 
 export function SourceAvatar({ source, size = 22 }: { source: ItemSource; size?: number }) {
   return <span className="mf-item-avatar"><Avatar id={source.handle || source.entity_id}
@@ -62,13 +43,13 @@ export function ItemPin({ item, selected, onClick }: { item: MapItem; selected: 
   </button>;
 }
 
-export function ItemDetails({ item }: { item: MapItem }) {
+export function ItemDetails({ item, hideSource = false }: { item: MapItem; hideSource?: boolean }) {
   const identity = <><SourceAvatar source={item.source} /><SourceName source={item.source} /></>;
   return <>
-    {item.source.type === "realm" && item.source.map_path ?
+    {!hideSource && (item.source.type === "realm" && item.source.map_path ?
       <Link className="mf-item-source-link" to={item.source.map_path}>
         {identity}<Icon n="chevron_right" s={17} />
-      </Link> : !item.can_edit && <div className="mf-item-source-link">{identity}</div>}
+      </Link> : !item.can_edit && <div className="mf-item-source-link">{identity}</div>)}
     {item.description && <p className="mf-item-description">{item.description}</p>}
   </>;
 }
@@ -296,6 +277,8 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
   const [name, setName] = useState(existing?.name ?? (place.dropped ? "" : place.name.slice(0, 120)));
   const [description, setDescription] = useState(existing?.description ?? "");
   const [icon, setIcon] = useState(existing?.icon_key ?? "pin");
+  const linked = Boolean(place.place_id || place.place_token);
+  const [customPlaceIcon, setCustomPlaceIcon] = useState(existing?.use_custom_place_icon ?? false);
   const [audience, setAudience] = useState<Audience>(existing?.audience ?? "private");
   const [priority, setPriority] = useState<ItemPriority>(existing?.priority ?? "low");
   const [ready, setReady] = useState(false);
@@ -338,7 +321,7 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
       const item = await saveMapItem({ id: uuid.current, entity_id: owner || undefined, name: name.trim(), description: description.trim(),
         address: existing?.address ?? (place.dropped ? "" : place.address.slice(0, 500)), latitude: place.latitude, longitude: place.longitude,
         ...(!existing ? { place_id: place.place_id ?? undefined, place_token: place.place_token } : {}),
-        icon_key: icon, audience, priority: allowedPriority }, existing);
+        icon_key: icon, audience, priority: allowedPriority, use_custom_place_icon: linked ? customPlaceIcon : undefined }, existing);
       onSaved(item);
     } catch (reason) {
       setError(itemError(reason, "Couldn’t save this place."));
@@ -364,9 +347,14 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
       <label><span>Description <small className="mf-optional">Optional</small></span><textarea value={description} maxLength={1000} rows={2} placeholder="Add a note"
         onChange={(event) => setDescription(event.target.value)} disabled={busy} /></label>
       <fieldset><legend>Icon</legend><div className="mf-item-icons">
+        {linked && <button type="button" aria-label="Use Place icon" title="Use Place icon" disabled={busy}
+          aria-pressed={!customPlaceIcon} onClick={() => setCustomPlaceIcon(false)}>
+          <PlaceGlyph type={existing?.place?.type ?? place.type} size={20} />
+        </button>}
         {(existing && !icons.some((value) => value.key === existing.icon_key) ? [existing.icon, ...icons] : icons).map((value) =>
           <button key={value.key} type="button" aria-label={value.label} title={value.label} disabled={busy}
-            aria-pressed={icon === value.key} onClick={() => setIcon(value.key)}><PinArt icon={value} /></button>)}
+            aria-pressed={icon === value.key && (!linked || customPlaceIcon)}
+            onClick={() => { setIcon(value.key); setCustomPlaceIcon(true); }}><PinArt icon={value} /></button>)}
       </div></fieldset>
       <div className="mf-save-field"><span>Priority</span>
         <SavePicker label="Priority" disabled={busy} value={allowedPriority} onChange={setPriority}

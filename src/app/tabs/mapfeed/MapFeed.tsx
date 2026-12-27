@@ -16,9 +16,9 @@ import { drawLocation, drawRoutes, installMapLayers, pitch3D, roadPosition, scre
 import { useMapDirections } from "./useMapDirections";
 import { useMapFeedAppearance } from "./useMapFeedAppearance";
 import { Choice, MapControl, MapLocationOverlays, RoutePanel, Instruction } from "./MapFeedWidgets";
-import { ItemDetails, ItemPin, MapItemsPanel, PinArt, SavePlacePanel, SourceAvatar, SourceName } from "./MapItemsWidgets";
+import { ItemDetails, ItemPin, MapItemsPanel, SavePlacePanel, SourceAvatar, SourceName } from "./MapItemsWidgets";
 import { getPlaceDetails, isMapItem, useViewportItems, type MapItem } from "./mapItems";
-import { placeMarkerKey, PlaceBadge, PlaceConnectionDetails, PlaceGlyph, PlaceMetadata, PlacePin } from "./MapPlaces";
+import { placeMarkerKey, PinArt, PlaceBadge, PlaceBookmarkDetails, PlaceGlyph, PlaceMetadata, PlacePin } from "./MapPlaces";
 import "./mapFeed.css";
 import "./mapItems.css";
 
@@ -109,11 +109,11 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   useEffect(() => {
     if (!focusedPlaceId) return;
     const controller = new AbortController();
-    void getPlaceDetails(focusedPlaceId, controller.signal).then((place) => {
+    void getPlaceDetails(focusedPlaceId, controller.signal, scopeHandle).then((place) => {
       if (!controller.signal.aborted) setPlaceDetails(place);
     }).catch(() => {});
     return () => controller.abort();
-  }, [focusedPlaceId, itemRevision]);
+  }, [focusedPlaceId, itemRevision, scopeHandle]);
   const placePins = useMemo(() => {
     const visible = new Map(viewportItems.places.map((place) => [placeMarkerKey(place), place]));
     if (focusedPlace) {
@@ -121,8 +121,15 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
       const detail = placeDetails?.place_id === focusedPlace.place_id ? placeDetails : undefined;
       visible.set(key, visible.get(key) ?? detail ?? focusedPlace);
     }
+    const localBookmarks = [...viewportItems.items, ...(selectedItem ? [selectedItem] : [])];
+    for (const item of localBookmarks) {
+      if (!item.place_id || !item.can_edit || item.source.type !== "user") continue;
+      const key = placeMarkerKey(item);
+      const place = visible.get(key);
+      if (place) visible.set(key, { ...place, personal_bookmark_icon: item.use_custom_place_icon ? item.icon : null });
+    }
     return visible;
-  }, [viewportItems.places, focusedPlace, placeDetails]);
+  }, [viewportItems.places, viewportItems.items, selectedItem, focusedPlace, placeDetails]);
   const { pins, mainPlaces } = useMemo(() => {
     const items = new Map(viewportItems.items.map((item) => [item.id, item]));
     if (selectedItem) items.set(selectedItem.id, selectedItem);
@@ -130,7 +137,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     for (const item of items.values()) {
       const key = placeMarkerKey(item);
       if (!item.place_id || !placePins.has(key)) continue;
-      if (item.source.type === "user" && item.can_edit) mainPlaces.add(key);
+      if (item.source.type === "user" && item.can_edit && item.priority === "main") mainPlaces.add(key);
       items.delete(item.id);
     }
     return { pins: items, mainPlaces };
@@ -138,7 +145,8 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   const actorId = auth.active_entity_context?.id ?? account;
   const ownBookmark = focusedPlaceId && viewportItems.items.find((item) =>
     item.place_id === focusedPlaceId && item.can_edit && item.source.entity_id === actorId);
-  const sharedDetails = !selectedItem && focusedPlace && placePins.get(placeMarkerKey(focusedPlace));
+  const resolvedPlace = focusedPlace && placePins.get(placeMarkerKey(focusedPlace));
+  const sharedDetails = (!selectedItem || selectedItem.source.type === "realm") && resolvedPlace;
   const rendered = useRef<Point | null>(null);
   const animation = useRef(0);
   const cameraGesture = useRef(false);
@@ -240,7 +248,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
       const activePlace = current.displayedPlace;
       const showAtEdge = current.mainPlaces.has(key) || (item?.priority === "main" && item.source.type === "user" && item.can_edit) ||
         (item && item.id === current.selectedItem?.id) || Boolean(place.place_id && place.place_id === activePlace?.place_id);
-      const count = place.connection_bookmarks?.count ?? 0;
+      const count = (place.connection_bookmarks?.count ?? 0) + (place.realm_bookmarks?.count ?? 0);
       const extraRight = count > 1 ? 14 + String(count - 1).length * 6 : 0;
       const edgeViewport = { ...viewport, right: Math.max(viewport.left, viewport.right - extraRight) };
       const anchor = screenPoint(renderer, pointOf(place), showAtEdge && usable ? viewport : mapBounds);
@@ -737,11 +745,12 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
       avoid={trip?.avoid ?? avoid} locationEnabled={enabled} hasLocation={Boolean(location)} locationError={locationError}
       optionsOpen={menu?.kind === "options"} onOptions={(event) => openMenu("options", event.currentTarget)}
       onClose={() => { setMenu(null); setSavingPlace(false); nav.selectPlace(null); setQuery(""); }}
-      itemDetails={selectedItem && <ItemDetails item={selectedItem} />}
+      itemDetails={selectedItem && <ItemDetails item={selectedItem} hideSource={Boolean(sharedDetails)} />}
       placeMetadata={sharedDetails && <PlaceMetadata place={sharedDetails} />}
-      placeDetails={sharedDetails && <PlaceConnectionDetails key={sharedDetails.place_id} place={sharedDetails} />}
-      itemIcon={selectedItem ? <PinArt icon={selectedItem.icon} /> : focusedPlace ? <span className="mf-place-detail-icon">
-        <PlaceGlyph type={focusedPlace.type} /></span> :
+      placeDetails={sharedDetails && <PlaceBookmarkDetails key={sharedDetails.place_id} place={sharedDetails} handle={scopeHandle} />}
+      itemIcon={resolvedPlace ? <span className="mf-place-detail-icon">
+        <PlaceGlyph type={resolvedPlace.type} icon={resolvedPlace.personal_bookmark_icon ?? resolvedPlace.realm_bookmark_icon} /></span> :
+        selectedItem ? <PinArt icon={selectedItem.icon} /> :
           displayedPlace?.type && displayedPlace.type !== "unknown" ? <PlaceGlyph type={displayedPlace.type} size={19} /> :
           <Icon n={displayedPlace?.dropped ? "push_pin" : "flag"} s={19} />}
       hideDestinationActions={savingPlace}
@@ -794,7 +803,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
         {results.map((place, index) => <Choice key={place.place_id ?? index} icon="location_on"
           leading={place.place_id || (place.type && place.type !== "unknown")
             ? <span className={place.place_id ? "mf-choice-icon mf-place-search-icon" : "mf-choice-icon"}>
-            <PlaceGlyph type={place.type} size={18} />{place.place_id && <PlaceBadge verified={place.is_verified} />}
+            <PlaceGlyph type={place.type} icon={place.personal_bookmark_icon} size={18} />{place.place_id && <PlaceBadge verified={place.is_verified} />}
           </span> : undefined} label={place.name} detail={place.address}
           onClick={() => selectPlace(place)} />)}
       </section>) : <p>No matching places.</p> : menu?.kind === "mode" ? <>

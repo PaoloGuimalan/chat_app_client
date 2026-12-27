@@ -1,6 +1,6 @@
 import envs from "@/reusables/hooks/env_configs";
 import { firstPartyClient } from "@/reusables/hooks/requests";
-import type { ItemSource } from "./mapItems";
+import type { ItemIcon, ItemSource } from "./mapItems";
 
 export type Point = [longitude: number, latitude: number];
 export type Focus = "free" | "follow" | "auto";
@@ -21,6 +21,9 @@ export interface Place {
   is_verified?: boolean;
   type?: PlaceType;
   connection_bookmarks?: { count: number; people: ItemSource[] } | null;
+  realm_bookmarks?: Place["connection_bookmarks"];
+  personal_bookmark_icon?: ItemIcon | null;
+  realm_bookmark_icon?: ItemIcon | null;
 }
 
 export interface RouteStep {
