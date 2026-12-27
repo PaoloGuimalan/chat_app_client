@@ -186,6 +186,9 @@ export function PlacePin({ place, selected, onClick }: { place: Place; selected:
     aria-label={label} aria-pressed={selected} hidden onClick={onClick}>
     <PlaceGlyph type={place.type} icon={place.personal_bookmark_icon ?? place.realm_bookmark_icon} />
     <PlaceBadge verified={place.is_verified} />
+    {person?.realm_type === "community" && <span className="mf-item-kind" title="Community" aria-hidden="true">
+      <Icon n="groups" s={15} />
+    </span>}
     {person && <span className="mf-place-connections" aria-hidden="true">
       <ConnectionAvatar person={person} />
       {count > 1 && <span className="mf-place-connection-count">+{count - 1}</span>}

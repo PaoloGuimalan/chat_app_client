@@ -44,6 +44,7 @@
 .mf-root[data-theme=dark] { --mf-place-bg: #3b2b55; --mf-place-ink: #d5bbff; }
 .mf-place-pin[data-edge=true] { top: -19px; }
 .mf-place-pin[aria-pressed=true] { z-index: 1; box-shadow: 0 0 0 3px var(--mf-place-ink), var(--shadow-md); }
+.mf-place-pin > .mf-item-kind { left: -5px; bottom: -5px; width: 20px; height: 20px; }
 .mf-place-badge {
   top: -5px; right: -5px; width: 16px; height: 16px; pointer-events: none;
   background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-sm);
@@ -55,7 +56,7 @@
 }
 .mf-place-search-icon > .mf-place-badge { top: -3px; right: -3px; }
 .mf-place-connections {
-  position: absolute; left: 18px; bottom: -6px; display: flex; align-items: center; pointer-events: none;
+  position: absolute; left: calc(100% - 15px); bottom: -5px; display: flex; align-items: center; pointer-events: none;
 }
 .mf-place-connection-avatar {
   display: inline-flex; flex: none; position: relative; z-index: 1; border: 2px solid var(--surface);

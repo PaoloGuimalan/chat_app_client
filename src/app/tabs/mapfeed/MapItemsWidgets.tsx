@@ -8,7 +8,7 @@ import {
   type Audience, type ItemIcon, type ItemPriority, type ItemSource, type MapItem,
 } from "./mapItems";
 import type { Place } from "./mapNavigation";
-import { PinArt, PlaceBadge, PlaceGlyph } from "./MapPlaces";
+import { PinArt, PlaceBadge } from "./MapPlaces";
 
 export function SourceAvatar({ source, size = 22 }: { source: ItemSource; size?: number }) {
   return <span className="mf-item-avatar"><Avatar id={source.handle || source.entity_id}
@@ -65,6 +65,7 @@ export function MapItemsPanel({ handle, source, panelRef, revision, selected, on
 }) {
   const [group, setGroup] = useState("mine");
   const [sources, setSources] = useState<ItemSource[]>([]);
+  const [activeSource, setActiveSource] = useState<ItemSource>();
   const [sourceError, setSourceError] = useState(false);
   const [sourceRetry, setSourceRetry] = useState(0);
   const [showGroups, setShowGroups] = useState(false);
@@ -78,8 +79,8 @@ export function MapItemsPanel({ handle, source, panelRef, revision, selected, on
   useEffect(() => {
     const abort = new AbortController();
     setSourceError(false);
-    void getItemSources(abort.signal).then(({ results }) => {
-      if (!abort.signal.aborted) setSources(results);
+    void getItemSources(abort.signal).then(({ results, personal }) => {
+      if (!abort.signal.aborted) { setSources(results); setActiveSource(personal); }
     }).catch(() => { if (!abort.signal.aborted) setSourceError(true); });
     return () => abort.abort();
   }, [handle, sourceRetry]);
@@ -115,7 +116,7 @@ export function MapItemsPanel({ handle, source, panelRef, revision, selected, on
   const scopedIdentity = source ?? sources.find((item) => item.handle === handle);
   const chosenIdentity = sources.find((item) => item.entity_id === group);
   const title = group === "mine" ? "Your Places" : group === "shared" ? "Shared with you" : "Joined communities";
-  const canCreate = Boolean(handle && sources.some((item) => item.handle === handle && item.can_create));
+  const canCreate = Boolean(handle && [activeSource, ...sources].some((item) => item?.handle === handle && item?.can_create));
 
   return <section className="mf-details mf-surface mf-items-list" ref={panelRef} aria-label="Map Items">
     <div className="mf-sheet-handle" />
@@ -179,7 +180,7 @@ function SaveTarget({ personal, sources, source, locked, busy, onChange }: {
     options={options.map((item) => ({
       value: item.entity_id, leading: <SourceAvatar source={item} />,
       title: <SourceName source={item} label={item.type === "user" ? "Your map" : undefined} />,
-      detail: item.type === "user" ? "Personal map" : "Community map",
+      detail: item.realm_type === "page" ? "Page map" : item.realm_type === "community" ? "Community map" : "Personal map",
     }))}
     onChange={(id) => onChange(id === personal?.entity_id ? "" : id)} />;
 }
@@ -278,7 +279,6 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
   const [description, setDescription] = useState(existing?.description ?? "");
   const [icon, setIcon] = useState(existing?.icon_key ?? "pin");
   const linked = Boolean(place.place_id || place.place_token);
-  const [customPlaceIcon, setCustomPlaceIcon] = useState(existing?.use_custom_place_icon ?? false);
   const [audience, setAudience] = useState<Audience>(existing?.audience ?? "private");
   const [priority, setPriority] = useState<ItemPriority>(existing?.priority ?? "low");
   const [ready, setReady] = useState(false);
@@ -304,24 +304,28 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
     return () => abort.abort();
   }, [existing, handle, retry]);
   const source = existing?.source ?? sources.find((value) => value.entity_id === owner);
-  const realm = source?.type === "realm";
+  const target = source ?? personal;
+  const realm = target?.type === "realm";
+  const page = target?.realm_type === "page";
   const allowedPriority = realm && priority === "main" ? "high" : priority;
-  const choices: Audience[] = realm
-    ? (existing || source.can_save_private ? ["members", "private"] : ["members"])
+  const choices: Audience[] = target?.realm_type === "community"
+    ? (existing || target?.can_save_private ? ["members", "private"] : ["members"])
     : ["private", "connections"];
+  const canSave = !busy && Boolean(name.trim()) && Boolean(existing || source?.can_create || personal?.can_create) &&
+    (Boolean(existing) || icons.some((choice) => choice.key === icon));
   const saveLabel = place.dropped ? "Save place" : "Save Map Item";
   const title = existing ? "Edit place" : saveLabel;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !name.trim() || (!existing && !owner && !personal?.can_create)) return;
+    if (!canSave) return;
     setBusy(true); setError("");
     uuid.current ??= globalThis.crypto?.randomUUID?.();
     try {
       const item = await saveMapItem({ id: uuid.current, entity_id: owner || undefined, name: name.trim(), description: description.trim(),
         address: existing?.address ?? (place.dropped ? "" : place.address.slice(0, 500)), latitude: place.latitude, longitude: place.longitude,
         ...(!existing ? { place_id: place.place_id ?? undefined, place_token: place.place_token } : {}),
-        icon_key: icon, audience, priority: allowedPriority, use_custom_place_icon: linked ? customPlaceIcon : undefined }, existing);
+        icon_key: icon, audience, priority: allowedPriority, use_custom_place_icon: linked ? true : undefined }, existing);
       onSaved(item);
     } catch (reason) {
       setError(itemError(reason, "Couldn’t save this place."));
@@ -347,14 +351,9 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
       <label><span>Description <small className="mf-optional">Optional</small></span><textarea value={description} maxLength={1000} rows={2} placeholder="Add a note"
         onChange={(event) => setDescription(event.target.value)} disabled={busy} /></label>
       <fieldset><legend>Icon</legend><div className="mf-item-icons">
-        {linked && <button type="button" aria-label="Use Place icon" title="Use Place icon" disabled={busy}
-          aria-pressed={!customPlaceIcon} onClick={() => setCustomPlaceIcon(false)}>
-          <PlaceGlyph type={existing?.place?.type ?? place.type} size={20} />
-        </button>}
         {(existing && !icons.some((value) => value.key === existing.icon_key) ? [existing.icon, ...icons] : icons).map((value) =>
           <button key={value.key} type="button" aria-label={value.label} title={value.label} disabled={busy}
-            aria-pressed={icon === value.key && (!linked || customPlaceIcon)}
-            onClick={() => { setIcon(value.key); setCustomPlaceIcon(true); }}><PinArt icon={value} /></button>)}
+            aria-pressed={icon === value.key} onClick={() => setIcon(value.key)}><PinArt icon={value} /></button>)}
       </div></fieldset>
       <div className="mf-save-field"><span>Priority</span>
         <SavePicker label="Priority" disabled={busy} value={allowedPriority} onChange={setPriority}
@@ -368,11 +367,12 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
           options={choices.map((value) => ({
             value, title: audienceLabel(value, Boolean(realm)), leading: <Icon n={audienceIcon[value]} s={18} />,
             detail: value === "members" ? "Visible to members of this community." : value === "connections"
-              ? "Visible to your connections." : realm ? "Visible to community owners and admins." : "Only you can see this place.",
+              ? (page ? "Visible to this page’s connections." : "Visible to your connections.") : page ? "Visible while using this page." : realm
+                ? "Visible to community owners and admins." : "Only you can see this place.",
           }))} />
       </div>
       {error && <p role="alert">{error}</p>}
-      <Btn type="submit" block disabled={busy || !name.trim() || (!existing && !owner && !personal?.can_create)}
+      <Btn type="submit" block disabled={!canSave}
         iconL="bookmark">{busy ? "Working…" : existing ? "Save changes" : saveLabel}</Btn>
       {existing && (confirmDelete ? <div className="mf-item-delete">
         <span>Delete this saved place?</span>

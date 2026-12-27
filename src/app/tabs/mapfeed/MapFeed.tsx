@@ -106,6 +106,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   const selectedItem = isMapItem(displayedPlace) ? displayedPlace : undefined;
   const focusedPlace = selectedItem?.place ?? (displayedPlace?.place_id ? displayedPlace : null);
   const focusedPlaceId = focusedPlace?.place_id;
+  const actorId = auth.active_entity_context?.id ?? account;
   useEffect(() => {
     if (!focusedPlaceId) return;
     const controller = new AbortController();
@@ -123,13 +124,13 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     }
     const localBookmarks = [...viewportItems.items, ...(selectedItem ? [selectedItem] : [])];
     for (const item of localBookmarks) {
-      if (!item.place_id || !item.can_edit || item.source.type !== "user") continue;
+      if (!item.place_id || !item.can_edit || item.source.entity_id !== actorId) continue;
       const key = placeMarkerKey(item);
       const place = visible.get(key);
       if (place) visible.set(key, { ...place, personal_bookmark_icon: item.use_custom_place_icon ? item.icon : null });
     }
     return visible;
-  }, [viewportItems.places, viewportItems.items, selectedItem, focusedPlace, placeDetails]);
+  }, [viewportItems.places, viewportItems.items, selectedItem, focusedPlace, placeDetails, actorId]);
   const { pins, mainPlaces } = useMemo(() => {
     const items = new Map(viewportItems.items.map((item) => [item.id, item]));
     if (selectedItem) items.set(selectedItem.id, selectedItem);
@@ -142,11 +143,10 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     }
     return { pins: items, mainPlaces };
   }, [viewportItems.items, selectedItem, placePins]);
-  const actorId = auth.active_entity_context?.id ?? account;
   const ownBookmark = focusedPlaceId && viewportItems.items.find((item) =>
     item.place_id === focusedPlaceId && item.can_edit && item.source.entity_id === actorId);
   const resolvedPlace = focusedPlace && placePins.get(placeMarkerKey(focusedPlace));
-  const sharedDetails = (!selectedItem || selectedItem.source.type === "realm") && resolvedPlace;
+  const sharedDetails = (!selectedItem || selectedItem.source.type === "realm" || resolvedPlace?.realm_bookmarks) && resolvedPlace;
   const rendered = useRef<Point | null>(null);
   const animation = useRef(0);
   const cameraGesture = useRef(false);
@@ -758,7 +758,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
         if (!selectedItem && ownBookmark) selectItem(ownBookmark);
         setMenu(null); setSavingPlace(true);
       } : undefined}
-      savePlaceLabel={selectedItem ? "Edit place" : ownBookmark ? "Edit bookmark" : displayedPlace?.dropped ? "Save place" : "Bookmark"}
+      savePlaceLabel={selectedItem ? (selectedItem.place_id ? "Edit bookmark" : "Edit place") : ownBookmark ? "Edit bookmark" : displayedPlace?.dropped ? "Save place" : "Bookmark"}
       onEnableLocation={() => save({ enable_location: true })}
       onTransport={selectTransport} onOverview={(index) => selected === index ? fit(routes[index]) : nav.setSelected(index)}
       onDirections={() => { nav.setOptions({ transport, avoid }); nav.setPreview(true); }}
