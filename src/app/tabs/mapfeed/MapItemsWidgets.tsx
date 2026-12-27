@@ -260,10 +260,11 @@ function SavePicker<T extends string>({ label, selection, disabled, value, optio
 
 const priorityDetails: Record<ItemPriority, string> = {
   main: "Visible at any zoom, with an edge marker when off-screen.",
-  high: "Visible at any zoom while this place is in view.",
+  high: "Visible at any zoom while in view, for everyone in its audience.",
   scheduled: "Coming soon.",
-  low: "Uses the usual map visibility.",
+  low: "Visible only when zoomed in and the item is in view.",
 };
+const ownMapLowPriorityDetail = "Any zoom for you while in view. If shared with Connections, they need to zoom in.";
 const audienceIcon = { private: "lock_outline", connections: "people_outline", members: "groups" };
 
 export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onSaved, onDeleted }: {
@@ -306,9 +307,10 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
   const source = existing?.source ?? sources.find((value) => value.entity_id === owner);
   const target = source ?? personal;
   const realm = target?.type === "realm";
+  const community = target?.realm_type === "community";
   const page = target?.realm_type === "page";
   const allowedPriority = realm && priority === "main" ? "high" : priority;
-  const choices: Audience[] = target?.realm_type === "community"
+  const choices: Audience[] = community
     ? (existing || target?.can_save_private ? ["members", "private"] : ["members"])
     : ["private", "connections"];
   const canSave = !busy && Boolean(name.trim()) && Boolean(existing || source?.can_create || personal?.can_create) &&
@@ -359,7 +361,9 @@ export function SavePlacePanel({ place, existing, handle, panelRef, onClose, onS
         <SavePicker label="Priority" disabled={busy} value={allowedPriority} onChange={setPriority}
           selection={<span className="mf-target-label">{priorityLabel(allowedPriority)}</span>}
           options={itemPriorities.filter((value) => !realm || value !== "main").map((value) =>
-            ({ value, title: priorityLabel(value), detail: priorityDetails[value], disabled: value === "scheduled" }))} />
+            ({ value, title: priorityLabel(value),
+              detail: value === "low" && !community ? ownMapLowPriorityDetail : priorityDetails[value],
+              disabled: value === "scheduled" }))} />
       </div>
       <div className="mf-save-field"><span>Audience</span>
         <SavePicker label="Audience" disabled={busy} value={audience} onChange={setAudience}
