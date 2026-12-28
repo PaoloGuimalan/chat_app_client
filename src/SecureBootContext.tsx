@@ -3,7 +3,8 @@
 import React, { createContext, useState, useEffect } from "react";
 import { secureVault } from "./reusables/hooks/secureVault";
 import App from "./App.tsx";
-import { Loader2, ShieldAlert } from "lucide-react";
+import Splash from "./app/main/Splash";
+import { ShieldAlert } from "lucide-react";
 import { useTheme } from "./reusables/design/ThemeProvider";
 import "../public/design/security-status.css";
 
@@ -133,32 +134,29 @@ export function SecureBootProvider(): React.JSX.Element {
   }, []);
 
   
-  if (bootError || !bootstrapped) {
+  if (bootError) {
     return (
       <main className="cl-redesign cl-security-page" data-theme={theme}>
         <section
           className="cl-security-card cl-fade"
-          role={bootError ? "alert" : "status"}
+          role="alert"
           aria-labelledby="secure-boot-title"
-          aria-busy={!bootError}
         >
-          <div className={`cl-security-icon${bootError ? " cl-security-icon--warning" : ""}`}>
-            {bootError ? (
-              <ShieldAlert size={28} aria-hidden="true" />
-            ) : (
-              <Loader2 size={28} className="cl-spin" aria-hidden="true" />
-            )}
+          <div className="cl-security-icon cl-security-icon--warning">
+            <ShieldAlert size={28} aria-hidden="true" />
           </div>
           <h1 id="secure-boot-title" className="cl-security-title cl-text-screen">
-            {bootError ? "Security Block" : "Securing your workspace"}
+            Security Block
           </h1>
           <p className="cl-security-copy cl-text-body">
-            {bootError || "Assembling Secure Application Sandbox..."}
+            {bootError}
           </p>
         </section>
       </main>
     );
   }
+
+  if (!bootstrapped) return <Splash />;
 
   return (
     <SecureBootContext.Provider value={bootstrapped}>

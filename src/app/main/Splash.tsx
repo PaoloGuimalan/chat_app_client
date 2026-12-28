@@ -1,67 +1,24 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import ChatterLoopGif from "../../assets/imgs/chatterloop.gif";
-import ChatterLoopDarkGif from "../../assets/imgs/chatterloop-dark.gif";
-import { useSelector } from "react-redux";
+import ChatterloopLogo from "../../assets/imgs/chatterloop.png";
+import ChatterloopDarkLogo from "../../assets/imgs/chatterloop-dark-transparent.png";
 import { useTheme } from "@/reusables/design";
+import "./Splash.css";
 
-function Splash() {
-  const screensizelistener = useSelector(
-    (state: any) => state.screensizelistener,
-  );
+export default function Splash() {
   const { theme } = useTheme();
-  const isMobile = screensizelistener.W <= 900;
-  const splashGif = theme === "dark" ? ChatterLoopDarkGif : ChatterLoopGif;
+  const logo = theme === "dark" ? ChatterloopDarkLogo : ChatterloopLogo;
 
   return (
-    <div
-      className="cl-redesign"
+    <main
+      className="cl-splash"
       data-theme={theme}
-      style={{
-        position: "fixed",
-        inset: 0,
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 18,
-        background:
-          "radial-gradient(1200px 600px at 70% -10%, var(--bg-grad-c), var(--bg-grad-d))",
-      }}
+      aria-label="Loading Chatterloop"
+      aria-busy="true"
     >
-      <img
-        src={splashGif}
-        alt="ChatterLoop"
-        style={{
-          width: isMobile ? 170 : 220,
-          height: isMobile ? 170 : 220,
-          objectFit: "contain",
-        }}
-      />
-      <div style={{ textAlign: "center" }}>
-        <div
-          style={{
-            fontSize: isMobile ? 28 : 34,
-            fontWeight: 800,
-            letterSpacing: "-0.02em",
-            color: "var(--text)",
-          }}
-        >
-          Chatterloop
-        </div>
-        <div
-          style={{
-            marginTop: 6,
-            fontSize: isMobile ? 13 : 15,
-            color: "var(--text-2)",
-            fontWeight: 500,
-            letterSpacing: "0.02em",
-          }}
-        >
-          Link · Share · Explore
-        </div>
+      <div>
+        <img className="cl-splash-logo" src={logo} alt="" width={120} height={120} />
+        <h1>Chatterloop</h1>
+        <p>Link · Share · Explore</p>
       </div>
-    </div>
+    </main>
   );
 }
-
-export default Splash;

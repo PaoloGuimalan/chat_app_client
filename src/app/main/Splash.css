@@ -1,0 +1,51 @@
+.cl-splash {
+  --splash-bg: #eef1f5;
+  --splash-title: #14161a;
+  --splash-caption: #5b606b;
+  --splash-tile: #fff;
+  --splash-shadow: 0 4.8px 20px rgb(0 0 0 / 8%);
+
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--splash-bg);
+  font-family: Inter, sans-serif;
+  text-align: center;
+}
+
+.cl-splash[data-theme="dark"] {
+  --splash-bg: #0b0e14;
+  --splash-title: #e8ebf1;
+  --splash-caption: #99a1b1;
+  --splash-tile: #05070b;
+  --splash-shadow: 0 0 0 1px #1b2230;
+}
+
+.cl-splash-logo {
+  display: block;
+  width: 120px;
+  height: 120px;
+  margin: 0 auto 16px;
+  border-radius: 24px;
+  background: var(--splash-tile);
+  box-shadow: var(--splash-shadow);
+}
+
+.cl-splash h1 {
+  margin: 0 0 4px;
+  color: var(--splash-title);
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 34px;
+  letter-spacing: -0.5px;
+}
+
+.cl-splash p {
+  margin: 0;
+  color: var(--splash-caption);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 19px;
+  letter-spacing: 0.25px;
+}
