@@ -32,6 +32,22 @@
   box-shadow: var(--splash-shadow);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .cl-splash-logo {
+    animation: cl-splash-float 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes cl-splash-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
 .cl-splash h1 {
   margin: 0 0 4px;
   color: var(--splash-title);
