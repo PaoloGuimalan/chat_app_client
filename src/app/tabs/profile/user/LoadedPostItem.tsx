@@ -7,10 +7,10 @@ import { motion } from "framer-motion";
 import PostItem from "./PostItem";
 import { BsFileEarmarkExcel } from "react-icons/bs";
 
-function LoadedPostItem({ postID, readOnly = false, sceneOnly = false, sharedFeedCard }: {
+function LoadedPostItem({ postID, readOnly = false, conversation = false, sharedFeedCard }: {
   postID: string;
   readOnly?: boolean;
-  sceneOnly?: boolean;
+  conversation?: boolean;
   sharedFeedCard?: { readonly current: HTMLElement | null };
 }) {
   const [postData, setpostData] = useState<IPost | null>(null);
@@ -18,7 +18,7 @@ function LoadedPostItem({ postID, readOnly = false, sceneOnly = false, sharedFee
 
   const GetPostPreviewProcess = () => {
     GetPostPreviewRequest({
-      postID: postID,
+      postID: conversation ? encodeURIComponent(postID) : postID,
     })
       .then((response) => {
         if (response) {
@@ -37,24 +37,28 @@ function LoadedPostItem({ postID, readOnly = false, sceneOnly = false, sharedFee
     GetPostPreviewProcess();
   }, [postID]);
 
-  const sceneUnavailable = sceneOnly && postData &&
-    (postData.content_type !== "scene" || postData.deleted_at || postData.is_archived);
-  return isPostDataError || sceneUnavailable ? (
+  const unavailable = conversation && postData && (postData.deleted_at || postData.is_archived);
+  return isPostDataError || unavailable ? (
     <div className="cl-feed-card cl-feed-card--unavailable tw-flex tw-flex-col tw-gap-[15px] tw-w-full tw-h-auto tw-min-h-[200px] tw-items-center tw-justify-center tw-border tw-border-[var(--border)] tw-rounded-[var(--r-md)]">
       <BsFileEarmarkExcel style={{ fontSize: "55px", color: "var(--text-2)" }} />
       <div className="tw-flex tw-w-full tw-max-w-[200px] tw-items-center tw-justify-center cl-text-body-sm tw-text-[var(--text-2)] ">
-        <span>{sceneOnly ? "This Scene is unavailable" : "This post is unavailable"}</span>
+        <span>This post is unavailable</span>
       </div>
     </div>
   ) : postData ? (
     <PostItem
       isSharePreview={true}
-      showSceneActions={!sceneOnly}
+      embedded={conversation}
+      showSceneActions={!conversation}
+      conversationPostHref={conversation ? `/post/${encodeURIComponent(postID)}` : undefined}
       sharedFeedCard={sharedFeedCard}
       mp={{ ...postData, read_only: readOnly || postData.read_only }}
     />
   ) : (
-    <div className="cl-feed-card cl-feed-card--loading tw-flex tw-w-full tw-h-auto tw-min-h-[350px] tw-items-center tw-justify-center tw-border tw-border-[var(--border)] tw-rounded-[var(--r-md)]">
+    <div
+      className="cl-feed-card cl-feed-card--loading tw-flex tw-w-full tw-h-auto tw-min-h-[350px] tw-items-center tw-justify-center tw-border tw-border-[var(--border)] tw-rounded-[var(--r-md)]"
+      style={conversation ? { minHeight: 104 } : undefined}
+    >
       <div id="div_conversation_content_loader">
         <motion.div
           animate={{

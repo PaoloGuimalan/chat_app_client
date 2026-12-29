@@ -68,8 +68,6 @@
   box-shadow: none;
 }
 
-.cl-scene-message-embed { width: min(380px, 64vw); }
-.cl-message-bubble--card-only:has(.cl-scene-message-embed) > .cl-message-reactions-row { margin-top: 0 !important; }
 
 .cl-scene-card__video,
 .cl-scene-card__open {

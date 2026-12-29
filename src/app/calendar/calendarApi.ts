@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import envs from "@/reusables/hooks/env_configs";
 import { firstPartyClient } from "@/reusables/hooks/requests";
-import type { AuthenticationInterface } from "@/reusables/vars/interfaces";
+import type { AuthenticationInterface, IEntityRef } from "@/reusables/vars/interfaces";
 import type { Place } from "@/app/tabs/mapfeed/mapNavigation";
 
 export const CALENDAR_PATH = "/calendar";
@@ -114,6 +114,22 @@ export interface EditableEvent extends CalendarEvent {
   parent_id: string | null;
 }
 
+export interface EventMember {
+  member_id: string;
+  entity: IEntityRef;
+  role_name: string;
+}
+
+export interface EventActivity {
+  id: string;
+  type: "event_join_request" | "event_member_joined" | "event_updated";
+  description: string;
+  actor: IEntityRef | null;
+  created_at: string;
+  request_id: string | null;
+  request_status: "pending" | "accepted" | "declined" | "revoked" | null;
+}
+
 export interface Page<T> { results: T[]; next: string | null; count: number }
 export interface HostOption { id: string; entity_id: string; type: string; name: string; profile: string | null }
 export interface InviteEntity {
@@ -187,9 +203,26 @@ export const calendarApi = {
   async participate(id: string, action: "join" | "request" | "leave") {
     await firstPartyClient.post(endpoint(eventResource(id) + "participation/"), { action }, options());
   },
-  async invites(id: string, kind: EventInvite["kind"], status: string | undefined, page: number, signal: AbortSignal) {
+  async members(id: string, search: string, page: number, signal: AbortSignal) {
+    const { data } = await firstPartyClient.get<Page<EventMember>>(endpoint(eventResource(id) + "members/"), {
+      ...options(signal), params: { search, page, page_size: 20 },
+    });
+    return data;
+  },
+  async notifications(id: string, page: number, signal: AbortSignal) {
+    const { data } = await firstPartyClient.get<Page<EventActivity> & { activity_revision: number }>(
+      endpoint(eventResource(id) + "notifications/"), { ...options(signal), params: { page, page_size: 20 } },
+    );
+    return data;
+  },
+  async acknowledgeNotifications(id: string, activityRevision: number, ids: string[], signal: AbortSignal) {
+    await firstPartyClient.post(endpoint(eventResource(id) + "notifications/"), {
+      activity_revision: activityRevision, notification_ids: ids,
+    }, options(signal));
+  },
+  async invites(id: string, kind: EventInvite["kind"], status: string | undefined, page: number, signal: AbortSignal, targetId?: string) {
     const { data } = await firstPartyClient.get<Page<EventInvite>>(endpoint(eventResource(id) + "invites/"),
-      { ...options(signal), params: { kind, status, page, page_size: 20 } });
+      { ...options(signal), params: { kind, status, page, page_size: 20, target_id: targetId } });
     return data;
   },
   async invite(id: string, person: string) {
@@ -223,8 +256,8 @@ export const eventHttpStatus = (error: unknown) =>
 type Availability = "checking" | "enabled" | "disabled" | "error";
 let probe: { entity: string; expires: number; result: Promise<Availability> } | undefined;
 
-function probeCalendar(entity: string) {
-  if (probe?.entity === entity && probe.expires > Date.now()) return probe.result;
+export function probeCalendar(entity: string, fresh = false) {
+  if (!fresh && probe?.entity === entity && probe.expires > Date.now()) return probe.result;
   const start = new Date();
   const end = new Date(start.getTime() + 1000);
   const result = calendarApi.list(start.toISOString(), end.toISOString()).then<Availability, Availability>(

@@ -107,6 +107,16 @@ const SSENotificationsTRequest = (
     });
   }
 
+  sseNtfsSource.addEventListener("event_notifications_changed", (frame: MessageEvent<string>) => {
+    try {
+      if (payload.token !== localStorage.getItem("authtoken")) return;
+      const data = JSON.parse(frame.data);
+      if (data?.auth && data.status && typeof data.result?.event_id === "string") {
+        document.dispatchEvent(new CustomEvent("event-notifications-changed", { detail: data.result }));
+      }
+    } catch { /* Ignore an invalid notification update. */ }
+  });
+
   sseNtfsSource.addEventListener("notifications", (e: any) => {
     const parsedresponse = JSON.parse(e.data);
     void RecoverRevokedRealm(parsedresponse, payload.token);

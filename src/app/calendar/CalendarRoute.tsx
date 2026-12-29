@@ -26,6 +26,7 @@ function EventRoute({ id, slot, editing, onlyOccurrence, identity, account, zone
   returnTo: string;
 }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const [state, setState] = useState<{ event?: CalendarEvent | EditableEvent; error?: string }>({});
   const request = useRef<AbortController>();
   const refresh = useCallback(async () => {
@@ -48,12 +49,17 @@ function EventRoute({ id, slot, editing, onlyOccurrence, identity, account, zone
   useEffect(() => { void refresh(); return () => request.current?.abort(); }, [refresh]);
 
   if (!state.event) return <>
-    {mobile && <Header title="Event" onBack={() => navigate(returnTo)} />}
-    <div className="ev-body">
-      {!mobile && <Button look="quiet" onClick={() => navigate(returnTo)}>Back to Calendar</Button>}
-      <div className="ev-surface ev-pad ev-stack ev-route-feedback">
-        <p role={state.error ? "alert" : "status"}>{state.error ?? "Loading event…"}</p>
-        {state.error && <div><Button look="soft" onClick={() => void refresh()}>Try again</Button></div>}
+    {mobile ? <Header title="Event details" onBack={() => navigate(returnTo)} /> :
+      <div className="ev-detail-nav"><Button look="soft" onClick={() => navigate(returnTo)}>Back</Button></div>}
+    <div className="ev-body ev-detail-body">
+      <div className="ev-detail-layout" aria-busy={!state.error}>
+        <div className="ev-surface ev-pad ev-stack">
+          {state.error ? <><p role="alert">{state.error}</p><div><Button look="soft" onClick={() => void refresh()}>Try again</Button></div></> : <>
+            <span className="ev-sr-only" role="status">Loading event</span>
+            <div className="ev-loading-lines" aria-hidden="true"><i /><i /></div>
+            <div className="ev-detail-metadata ev-loading-lines" aria-hidden="true"><i /><i /></div>
+          </>}
+        </div>
       </div>
     </div>
   </>;
@@ -67,7 +73,8 @@ function EventRoute({ id, slot, editing, onlyOccurrence, identity, account, zone
       })} />;
   }
 
-  return <EventDetails event={state.event} viewerZone={zone} back={() => navigate(returnTo)}
+  return <EventDetails event={state.event} viewerZone={zone} mobile={mobile}
+    showActivity={params.get("tab") === "notifications"} back={() => navigate(returnTo)}
     onRefresh={refresh} onEdit={(single) => {
       const search = new URLSearchParams();
       if (state.event?.occurrence_id) search.set("occurrence", state.event.occurrence_id);
@@ -79,7 +86,8 @@ function EventRoute({ id, slot, editing, onlyOccurrence, identity, account, zone
 }
 
 function visibleCalendarReturn(value: unknown) {
-  return typeof value === "string" && (value === CALENDAR_PATH || value.startsWith(CALENDAR_PATH + "?"))
+  return typeof value === "string" && (value === CALENDAR_PATH || value.startsWith(CALENDAR_PATH + "?") ||
+    /^\/mapfeed(?:\?.*)?$/.test(value))
     ? value : CALENDAR_PATH;
 }
 
@@ -122,8 +130,9 @@ export function CalendarRoute({ mobile }: { mobile: boolean }) {
   } else if (availability === "enabled" && id) {
     contents = <EventRoute key={identity.id + ":" + location.pathname + ":" + slot} id={id} slot={slot} editing={Boolean(editing)}
       onlyOccurrence={params.get("scope") === "occurrence"} identity={identity} account={account} zone={zone} mobile={mobile} returnTo={returnTo} />;
-  } else if (availability === "enabled" && calendar) {
-    contents = <CalendarScreen key={identity.id} identity={identity} mobile={mobile} zone={zone} />;
+  } else if (calendar && (availability === "enabled" || availability === "checking")) {
+    contents = <CalendarScreen key={identity.id} identity={identity} mobile={mobile} zone={zone}
+      checkingAccess={availability === "checking"} />;
   } else {
     const checking = availability === "checking";
     contents = <>

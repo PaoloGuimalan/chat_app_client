@@ -1394,6 +1394,7 @@ export interface ReplyTargetCard {
     thumbnail?: string | null;
     media_type?: string | null;
     postType?: string;
+    event?: import("@/app/calendar/calendarApi").CalendarEvent | null;
     file_type?: string;
     shared_post_id?: string | null;
     // moment / thought

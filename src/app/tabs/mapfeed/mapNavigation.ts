@@ -25,6 +25,7 @@ export interface Place {
   personal_bookmark_icon?: ItemIcon | null;
   realm_bookmark_icon?: ItemIcon | null;
   is_saved_by_viewer?: boolean;
+  event_destination?: { pin_id: string; event_id: string; occurrence_id: string | null };
 }
 
 export interface RouteStep {

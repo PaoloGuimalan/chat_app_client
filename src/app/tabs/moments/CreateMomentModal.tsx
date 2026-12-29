@@ -4,6 +4,7 @@ import { contributionAuthor } from "@/reusables/hooks/contributionIdentity";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import Modal from "@/app/reusables/Modal";
+import { EventAnnouncement, EventAnnouncementStatus } from "@/app/calendar/EventAnnouncement";
 import PostItem from "@/app/tabs/profile/user/PostItem";
 import VideoPlayer from "@/app/reusables/VideoPlayer";
 import { Avatar, Btn, Icon, SegTabs, Toggle } from "@/reusables/design";
@@ -82,6 +83,7 @@ export function SharedPostCard({
   // A reshare: the feed marks it `is_shared`, and its reference is the
   // ORIGINAL post's id (not always typed "shared_post"), so both are checked.
   const author = contributionAuthor(post);
+  const eventPost = post.content_type === "event";
   const isReshare = post.is_shared || post.file_type === "shared_post";
   const reshared: string | null = isReshare
     ? ((post.references?.find((r: any) => r.reference_media_type?.includes("shared_post")) ??
@@ -117,6 +119,9 @@ export function SharedPostCard({
           {post.caption}
         </span>
       )}
+      {eventPost && (post.event
+        ? <EventAnnouncement event={post.event} />
+        : <EventAnnouncementStatus>Event unavailable</EventAnnouncementStatus>)}
       {reshared && !nested && <NestedOriginal postId={reshared} />}
       {media && (
         <div style={{ height: compact ? 100 : 150, borderRadius: "var(--r-sm)", overflow: "hidden", background: "var(--surface-2)" }}>

@@ -82,8 +82,12 @@ export const replyTargetNoun = (type: ReplyTargetType) =>
 export const isScenePost = (card: ReplyTargetCard | null | undefined): boolean =>
   card?.type === "post" && card.content?.postType === "scene";
 
+export const isEventPost = (card: ReplyTargetCard | null | undefined): boolean =>
+  card?.type === "post" && card.content?.postType === "event";
+
 export const sentPostLabel = (message: { postType?: string; postcard?: ReplyTargetCard | null }): string =>
-  message.postType === "scene" || isScenePost(message.postcard) ? "Sent a Scene" : "Sent a post";
+  message.postType === "scene" || isScenePost(message.postcard) ? "Sent a Scene" :
+    message.postType === "event" || isEventPost(message.postcard) ? "Sent an event post" : "Sent a post";
 
 /**
  * One line for what a message with no text of its own carried - a sent post,
@@ -91,7 +95,9 @@ export const sentPostLabel = (message: { postType?: string; postcard?: ReplyTarg
  * ("Sent a post · caption", "Moment · caption", "Thought · its text").
  */
 export const replyTargetSummary = (card: ReplyTargetCard): string => {
-  const words = (card.type === "thought" ? card.content?.text : card.content?.caption)?.trim();
+  const words = (card.type === "thought"
+    ? card.content?.text
+    : card.content?.event?.title ?? card.content?.caption)?.trim();
   const kind =
     card.type === "post" ? sentPostLabel({ postcard: card }) : card.type === "moment" ? "Moment" : card.type === "thought" ? "Thought" : "Message";
   return words ? `${kind} · ${words}` : kind;

@@ -6,7 +6,10 @@ import { HScrollRail } from "@/reusables/design";
 import { SET_PAGE_MODAL } from "@/redux/types";
 import Settings from "@/app/tabs/settings/Settings";
 import { CalendarDays } from "lucide-react";
-import { CALENDAR_PATH, useCalendarAvailability } from "@/app/calendar/calendarApi";
+import { useRef } from "react";
+import { CALENDAR_PATH, probeCalendar } from "@/app/calendar/calendarApi";
+import { notify } from "@/reusables/hooks/errormessages";
+import store from "@/redux/store";
 import "../../../styles/account-menu.css";
 
 export default function AppShortcuts({
@@ -26,7 +29,26 @@ export default function AppShortcuts({
   );
   const username = useSelector((state: any) => state.authentication.user.username);
   const allowed = useSelector((state: any) => state.authentication.allowed_modules as string[]);
-  const { availability } = useCalendarAvailability();
+  const checkingCalendar = useRef(false);
+
+  async function openCalendar() {
+    if (checkingCalendar.current) return;
+    const authentication = store.getState().authentication;
+    if (!authentication.auth) return;
+    const entity = authentication.active_entity_context?.id || authentication.user.entity_id;
+    checkingCalendar.current = true;
+    try {
+      const availability = await probeCalendar(entity, true);
+      if (store.getState().authentication !== authentication) return;
+      if (availability === "enabled") {
+        navigate(CALENDAR_PATH);
+        onNavigate?.();
+      } else if (availability === "disabled") notify("warning", "Calendar is not available yet.");
+      else notify("error", "Couldn’t check Calendar access. Try again.");
+    } finally {
+      checkingCalendar.current = false;
+    }
+  }
   const items = [
     ...(!hideSettings
       ? [
@@ -43,9 +65,9 @@ export default function AppShortcuts({
     ...(!active?.is_switched && allowed.includes("module.diary.access")
       ? [{ name: "Diary", icon: appShortcutIcons.diary, route: `/${encodeURIComponent(username)}/diary` }]
       : []),
-    ...(availability === "enabled" ? [{
+    {
       name: "Calendar", icon: <CalendarDays aria-hidden="true" className="cl-calendar-shortcut-icon" />, route: CALENDAR_PATH,
-    }] : []),
+    },
     { name: "Conference", icon: appShortcutIcons.conference, route: "/conference" },
     { name: "Studio", icon: appShortcutIcons.studio, route: "/studio/" },
     { name: "Servers", icon: appShortcutIcons.servers, route: "/servers" },
@@ -62,6 +84,10 @@ export default function AppShortcuts({
       title={item.route || layout === "rail" ? item.name : "Coming soon"}
       onClick={() => {
         if (!item.route) return;
+        if (item.route === CALENDAR_PATH) {
+          void openCalendar();
+          return;
+        }
         if (item.route === "/studio/") {
           window.location.assign(item.route);
           onNavigate?.();

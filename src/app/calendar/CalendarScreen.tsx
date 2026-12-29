@@ -16,10 +16,11 @@ export interface CalendarIdentity { id: string; name: string; profile?: string |
 type Result = { key: string; events: CalendarEvent[]; error: string };
 type CalendarDataSource = typeof calendarApi.list;
 
-export function CalendarScreen({ identity, mobile, zone, loadEvents = calendarApi.list }: {
+export function CalendarScreen({ identity, mobile, zone, checkingAccess = false, loadEvents = calendarApi.list }: {
   identity: CalendarIdentity;
   mobile: boolean;
   zone: string;
+  checkingAccess?: boolean;
   loadEvents?: CalendarDataSource;
 }) {
   const navigate = useNavigate();
@@ -52,6 +53,7 @@ export function CalendarScreen({ identity, mobile, zone, loadEvents = calendarAp
   const end = calendarMidnight(endDay, zone);
   const rangeKey = [identity.id, start, end, scope, attempt].join(":");
   useEffect(() => {
+    if (checkingAccess) return;
     const request = new AbortController();
     void loadEvents(start, end, scope, request.signal).then((events) => {
       if (!request.signal.aborted) setResult({ key: rangeKey, events, error: "" });
@@ -62,7 +64,7 @@ export function CalendarScreen({ identity, mobile, zone, loadEvents = calendarAp
       });
     });
     return () => request.abort();
-  }, [rangeKey, start, end, scope, loadEvents]);
+  }, [checkingAccess, rangeKey, start, end, scope, loadEvents]);
 
   const active = result?.key === rangeKey ? result : undefined;
   const firstKey = dateKey(firstCell);
@@ -96,10 +98,13 @@ export function CalendarScreen({ identity, mobile, zone, loadEvents = calendarAp
     <Row key={eventKey(event)} title={event.title} mark={<Glyph />} onClick={() => open(event)}
       detail={eventRange(event.starts_at, event.ends_at, zone) + " · " + event.host.name} />
   ))}</div>;
-  const statusText = !active ? "Loading events…" : active.error;
+  const pending = checkingAccess || !active;
+  const failure = active?.error;
+  const placeholders = <div className="ev-loading-lines" aria-hidden="true"><i /><i /></div>;
   const dayPanel = <aside className="ev-surface ev-pad ev-daypanel">
     <h3 className="ev-subtitle">{dateLabel(date, dateHeading)}</h3>
-    {onDate.length ? eventRows(onDate) : !statusText && <p className="ev-muted ev-empty-day">No events on this day.</p>}
+    {pending ? placeholders : onDate.length ? eventRows(onDate) :
+      !failure && <p className="ev-muted ev-empty-day">No events on this day.</p>}
   </aside>;
 
   function dayCell(day: Date, week = false) {
@@ -165,7 +170,8 @@ export function CalendarScreen({ identity, mobile, zone, loadEvents = calendarAp
   }
 
   function agenda() {
-    if (statusText) return null;
+    if (pending) return <div className="ev-surface ev-pad">{placeholders}</div>;
+    if (failure) return null;
     if (!grouped.size) return <div className="ev-surface ev-pad ev-stack"><Glyph />
       <h2 className="ev-title">No events to show</h2><p className="ev-muted">Events will appear here when you create one or join an event.</p>
     </div>;
@@ -177,7 +183,7 @@ export function CalendarScreen({ identity, mobile, zone, loadEvents = calendarAp
   const identityLine = <div className="ev-row ev-calendar-identity" aria-label="Active identity">
     <EventAvatar name={identity.name} profile={identity.profile} /><span>{identity.name}</span>
   </div>;
-  const newEvent = <Button look="primary" icon={Plus} onClick={create}>New event</Button>;
+  const newEvent = <Button look="primary" icon={Plus} onClick={create} disabled={checkingAccess}>New event</Button>;
   return <>
     {mobile && <Header title="Calendar" onBack={() => navigate("/user")}>
       <div className="ev-actions">
@@ -200,11 +206,15 @@ export function CalendarScreen({ identity, mobile, zone, loadEvents = calendarAp
       </div>
       <div className="ev-stack">
         <Filters values={filters} current={scope} label="Calendar filter" select={(next) => select("scope", next)} />
-        {statusText && <div className="ev-feedback" role={active?.error ? "alert" : "status"}>
-          {statusText}{active?.error && <Button look="soft" onClick={() => setAttempt((value) => value + 1)}>Try again</Button>}
-        </div>}
-        {view === "agenda" ? agenda() : mobile && view === "week" ? weekTimeGrid() :
-          <div className="ev-calendar-layout">{view === "month" ? monthOrCompactWeek() : weekTimeGrid()}{dayPanel}</div>}
+        <div className="ev-calendar-content" aria-busy={pending}>
+          <div className="ev-loading-track" data-active={pending} aria-hidden="true" />
+          {pending && <span className="ev-sr-only" role="status">Loading events</span>}
+          {view === "agenda" ? agenda() : mobile && view === "week" ? weekTimeGrid() :
+            <div className="ev-calendar-layout">{view === "month" ? monthOrCompactWeek() : weekTimeGrid()}{dayPanel}</div>}
+          {failure && <div className="ev-feedback" role="alert">
+            {failure}<Button look="soft" onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
+          </div>}
+        </div>
       </div>
     </div>
   </>;

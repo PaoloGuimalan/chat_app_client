@@ -717,8 +717,27 @@
 }
 
 .cl-calendar .ev-detail-nav {
-  max-width: 830px;
-  margin: 0 auto 8px;
+  display: flex;
+  padding: 12px 20px 0;
+}
+
+.cl-calendar .ev-detail-nav .ev-button { color: var(--ev-ink); }
+.cl-calendar .ev-detail-body { padding-top: 12px; }
+.cl-calendar .ev-detail-layout { margin-inline: 0; }
+.cl-calendar .ev-detail-metadata { background: var(--ev-input); border-radius: 8px; padding: 9px 10px; }
+.cl-calendar .ev-detail-metadata .ev-info { padding: 3px 0; }
+.cl-calendar .ev-detail-card .ev-detail-actions .ev-primary { background: var(--ev-rose); color: var(--ev-surface); }
+.cl-calendar .ev-calendar-content { position: relative; min-width: 0; }
+.cl-calendar .ev-loading-track { position: absolute; inset: 0 0 auto; height: 3px; z-index: 1; overflow: hidden; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity 160ms ease; }
+.cl-calendar .ev-loading-track[data-active=true] { opacity: 1; transition-delay: 120ms; }
+.cl-calendar .ev-loading-track[data-active=true]::after { content: ""; display: block; width: 35%; height: 100%; background: var(--ev-rose-alt); border-radius: inherit; animation: ev-calendar-progress 1.3s ease-in-out infinite; }
+.cl-calendar .ev-loading-lines { display: grid; gap: 11px; padding-block: 10px; }
+.cl-calendar .ev-loading-lines i { display: block; width: 68%; height: 12px; border-radius: 5px; background: var(--ev-line); animation: ev-calendar-pulse 1.35s ease-in-out infinite alternate; }
+.cl-calendar .ev-loading-lines i + i { width: 45%; }
+@keyframes ev-calendar-progress { from { transform: translateX(-100%); } to { transform: translateX(286%); } }
+@keyframes ev-calendar-pulse { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .cl-calendar .ev-loading-track, .cl-calendar .ev-loading-lines i, .cl-calendar .ev-loading-track[data-active=true]::after { animation: none; transition: none; }
 }
 
 .cl-calendar .ev-detail-head h1 {
@@ -793,6 +812,7 @@
 .cl-calendar .ev-feedback[role="alert"] { color: var(--ev-rose); }
 .cl-calendar .ev-route-feedback { margin: 8px auto 0; max-width: 830px; }
 .cl-calendar .ev-event-chips { margin-top: 5px; gap: 5px; }
+.cl-calendar .ev-event-chips .ev-chip { min-height: 23px; padding-inline: 9px; }
 .cl-calendar .ev-description { margin-top: 5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cl-calendar .ev-detail-head h1 { overflow-wrap: anywhere; }
 .cl-calendar .ev-invite-history-row { min-height: 47px; }

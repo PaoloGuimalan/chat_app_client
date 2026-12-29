@@ -2,10 +2,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { AnimatePresence, motion, useInView } from "framer-motion";
 import { useSelector } from "react-redux";
-import { EventMessageCard, eventMessageId } from "@/app/calendar/EventAnnouncement";
+import { EventMessageCard } from "@/app/calendar/EventAnnouncement";
 import ReplyingToPreview from "./ReplyingToPreview";
 import ReplyTargetPreview from "./ReplyTargetPreview";
-import { isScenePost, replyCardOf, sentPostLabel } from "@/reusables/hooks/replyTargets";
+import { replyCardOf, sentPostLabel } from "@/reusables/hooks/replyTargets";
 import MessageOptions from "../MessageOptions";
 import FileMessageCard from "./FileMessageCard";
 import { messageFileUrl } from "./fileMessage";
@@ -352,7 +352,16 @@ function ContentHandler({
   // server-built as `postcard`, is the whole message. Older stored sends (an
   // empty text reply to a post) still take the same path via replyCard.
   const isPostMessage = cnvs.messageType === "post";
-  const postCard: ReplyTargetCard | null = isPostMessage ? (cnvs.postcard ?? null) : null;
+  const livePostId = typeof cnvs.content === "string" ? cnvs.content.trim() : "";
+  const postCard: ReplyTargetCard | null = isPostMessage
+    ? cnvs.postcard ?? (livePostId ? {
+        type: "post",
+        id: livePostId,
+        status: "active",
+        author: null,
+        content: { postType: cnvs.postType },
+      } : null)
+    : null;
   const isCardOnly =
     !!postCard ||
     (!!replyCard && replyCard.type !== "message" && !String(cnvs.content ?? "").trim());
@@ -360,8 +369,8 @@ function ContentHandler({
 
   const renderReplyLabel = () => {
     if (postCard || replyCard?.type === "post") {
-      const sentScene = isSceneShare || isScenePost(postCard ?? replyCard);
-      return <span className="span_sender_reply_label">{sentScene ? "sent a Scene" : "sent a post"}</span>;
+      const label = sentPostLabel({ postType: cnvs.postType, postcard: postCard ?? replyCard });
+      return <span className="span_sender_reply_label">{label.charAt(0).toLowerCase() + label.slice(1)}</span>;
     }
     if (!replyCard) return null;
 
@@ -430,7 +439,7 @@ function ContentHandler({
     }
 
     return (
-      <ReplyTargetPreview card={replyCard} yourReply={isCurrentUserSender} embedScene scene={isSceneShare} />
+      <ReplyTargetPreview card={replyCard} yourReply={isCurrentUserSender} embedPost scene={isSceneShare} />
     );
   };
   const reactionPillStyle =
@@ -566,12 +575,11 @@ function ContentHandler({
     );
   } else {
     if (cnvs.messageType === "event") {
-      const id = eventMessageId(cnvs.content);
       return <div ref={ref} data-message-id={cnvs.messageID} className="div_messages_result">
         {renderSenderAvatar()}
         <div className="cl-event-message" data-own={isCurrentUserSender}>
           {renderSenderLabel()}
-          {id ? <EventMessageCard key={id} eventId={id} /> : <div className="cl-event-unavailable">Event unavailable</div>}
+          <EventMessageCard content={cnvs.content} />
         </div>
       </div>;
     } else if (cnvs.messageType == "text" || isPostMessage) {

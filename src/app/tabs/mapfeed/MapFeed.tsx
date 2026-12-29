@@ -111,11 +111,14 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   const savePanel = useRef<HTMLElement>(null);
   const viewportItems = useViewportItems(styleRevision ? map.current : null, scopeHandle,
     `${itemRevision}:${trip?.place.place_id ?? ""}`, calendarAvailability === "enabled");
+  const eventDestination = displayedPlace?.event_destination;
   const eventPins = useMemo(() => {
     const markers = new Map(viewportItems.eventPins.map((pin) => [pin.id, pin]));
-    if (linkedPin && eventPinId === linkedPin.id && !markers.has(linkedPin.id)) markers.set(linkedPin.id, linkedPin);
+    if (linkedPin && (eventPinId === linkedPin.id || eventDestination?.pin_id === linkedPin.id) && !markers.has(linkedPin.id)) {
+      markers.set(linkedPin.id, linkedPin);
+    }
     return markers;
-  }, [viewportItems.eventPins, linkedPin, eventPinId]);
+  }, [viewportItems.eventPins, linkedPin, eventPinId, eventDestination]);
   const selectedEventPin = eventPinId ? eventPins.get(eventPinId) : undefined;
   const selectedItem = isMapItem(displayedPlace) ? displayedPlace : undefined;
   const focusedPlace = selectedItem?.place ?? (displayedPlace?.place_id ? displayedPlace : null);
@@ -183,7 +186,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   }, [account]);
   const drawnRoutes = useMemo(() => trip ? [trip.route] : routes, [trip, routes]);
   const traveled = useMemo(() => progress && path ? [...path.points.slice(0, progress.index + 1), progress.point] : undefined, [path, progress]);
-  const markerPlace = selectedItem || focusedPlace ? null : displayedPlace;
+  const markerPlace = selectedItem || focusedPlace || (eventDestination && eventPins.has(eventDestination.pin_id)) ? null : displayedPlace;
   const live = useRef({ focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, placePins, eventPins, eventPinId, mainPlaces, selectedItem, savingPlace, displayedPlace });
   live.current = { focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, placePins, eventPins, eventPinId, mainPlaces, selectedItem, savingPlace, displayedPlace };
 
@@ -268,7 +271,8 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
       const marker = element as HTMLButtonElement;
       const eventPin = marker.dataset.eventPin ? current.eventPins.get(marker.dataset.eventPin) : undefined;
       if (eventPin) {
-        const atEdge = usable && (eventPin.effective_priority === "main" || eventPin.id === current.eventPinId);
+        const atEdge = usable && (eventPin.effective_priority === "main" || eventPin.id === current.eventPinId ||
+          eventPin.id === current.displayedPlace?.event_destination?.pin_id);
         const point = screenPoint(renderer, [eventPin.longitude, eventPin.latitude], atEdge ? viewport : mapBounds);
         marker.hidden = !Number.isFinite(point.x) || !Number.isFinite(point.y) || (!atEdge && !point.onScreen);
         marker.dataset.edge = String(atEdge && !point.onScreen);
@@ -553,6 +557,18 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     if (!trip) focusPlace({ longitude: pin.longitude, latitude: pin.latitude, name: pin.events[0]?.title ?? "", address: "" });
   }
 
+  function routeToEvent(pin: EventMapPin) {
+    const event = pin.events[0];
+    if (!event?.venue || trip) return;
+    selectPlace({ ...event.venue.place, latitude: pin.latitude, longitude: pin.longitude, name: event.title,
+      address: event.venue.label || event.venue.address,
+      event_destination: { pin_id: pin.id, event_id: event.id, occurrence_id: event.occurrence_id } });
+    setQuery("");
+    setLinkedPin(pin);
+    nav.setOptions({ transport, avoid });
+    nav.setPreview(true);
+  }
+
   const openEventPinRef = useRef(openEventPin);
   openEventPinRef.current = openEventPin;
   useEffect(() => {
@@ -571,6 +587,18 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     }).catch(() => {});
     return () => controller.abort();
   }, [linkedEventId, linkedOccurrence, Boolean(styleRevision)]);
+
+  useEffect(() => {
+    if (!eventDestination || linkedPin?.id === eventDestination.pin_id) return;
+    const controller = new AbortController();
+    void calendarApi.detail(eventDestination.event_id, eventDestination.occurrence_id, controller.signal).then((event) => {
+      if (!event.venue || controller.signal.aborted) return;
+      const { latitude, longitude, place_id } = event.venue;
+      setLinkedPin({ id: eventDestination.pin_id, latitude, longitude, place_id, effective_priority: "main", opacity: 1,
+        marker_badge: event.status === "live" ? "play" : "clock", host: event.host, events: [event] });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [eventDestination, linkedPin?.id]);
 
   useEffect(() => {
     if (!map.current || !styleRevision || trip) return;
@@ -647,8 +675,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     const observer = new ResizeObserver(() => {
       if (root.current) {
         const visiblePanel = (mobile ? savePanel.current : null) ?? panel.current;
-        const reserved = selectedEventPin && !mobile && visiblePanel
-          ? root.current.clientHeight - visiblePanel.offsetTop : visiblePanel?.offsetHeight ?? 0;
+        const reserved = selectedEventPin && !mobile ? 0 : visiblePanel?.offsetHeight ?? 0;
         root.current.style.setProperty("--mf-panel", reserved + "px");
       }
       updateOverlays();
@@ -753,13 +780,14 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
           if (selectedItem?.id === item.id || trip) focusPlace(item);
           else selectItem(item);
         }} />)}
-      {Array.from(placePins, ([key, place]) => <PlacePin key={key} place={place}
+      {Array.from(placePins, ([key, place]) => eventDestination && eventPins.get(eventDestination.pin_id)?.place_id === place.place_id ? null : <PlacePin key={key} place={place}
         selected={focusedPlace?.place_id === place.place_id} onClick={() => {
           if (focusedPlace?.place_id === place.place_id || trip) focusPlace(place);
           else selectPlace(place);
         }} />)}
-      {Array.from(eventPins.values()).filter((pin) => !pin.place_id || pin.place_id !== focusedPlaceId)
-        .map((pin) => <EventPin key={`event:${pin.id}`} pin={pin} onClick={() => openEventPin(pin)} />)}
+      {Array.from(eventPins.values()).filter((pin) => !pin.place_id || pin.place_id !== focusedPlaceId || pin.id === eventDestination?.pin_id)
+        .map((pin) => <EventPin key={`event:${pin.id}`} pin={pin} selected={pin.id === eventPinId || pin.id === eventDestination?.pin_id}
+          onClick={() => openEventPin(pin)} />)}
     </div>
     <MapLocationOverlays auth={auth} place={markerPlace} navigating={Boolean(trip)} located={Boolean(location)}
       showProfile={profile} showSpeed={showSpeed} speed={location?.speed ?? null}
@@ -808,6 +836,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     </div>
     {displayStatus && <div className="mf-status mf-surface" role="status">{displayStatus}</div>}
     {selectedEventPin && <EventPlacePanel pin={selectedEventPin} panelRef={panel} onClose={() => setEventPinId(null)}
+      onDirections={!trip && selectedEventPin.events[0]?.venue ? () => routeToEvent(selectedEventPin) : undefined}
       onPlace={selectedEventPin.events[0]?.venue?.place && !trip ? () => selectPlace(selectedEventPin.events[0].venue!.place!) : undefined} />}
     {routePanelVisible && <RoutePanel nav={nav} panelRef={panel} mode={mode} driving={driving}
       avoid={trip?.avoid ?? avoid} locationEnabled={enabled} hasLocation={Boolean(location)} locationError={locationError}
@@ -825,7 +854,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
           displayedPlace?.type && displayedPlace.type !== "unknown" ? <PlaceGlyph type={displayedPlace.type} size={19} /> :
           <Icon n={displayedPlace?.dropped ? "push_pin" : "flag"} s={19} />}
       hideDestinationActions={savingPlace}
-      onSavePlace={(!selectedItem || selectedItem.can_edit) ? () => {
+      onSavePlace={!eventDestination && (!selectedItem || selectedItem.can_edit) ? () => {
         if (!selectedItem && editableBookmark) selectItem(editableBookmark);
         setMenu(null); setSavingPlace(true);
       } : undefined}

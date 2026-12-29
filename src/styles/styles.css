@@ -5384,6 +5384,37 @@ input:checked + .slider:before {
   flex-direction: row;
 }
 
+.div_messages_result_reply.cl-post-message-embed {
+  width: 380px;
+  max-width: min(100%, 72vw);
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.cl-post-message-embed .cl-post-message-open {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 20px;
+  color: var(--brand);
+  border-top: 1px solid var(--border);
+}
+
+.cl-post-message-open:hover,
+.cl-post-message-open:focus-visible {
+  text-decoration: underline;
+}
+
+.cl-post-message-open:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+
 .span_messages_result {
   background-color: transparent;
   width: fit-content;
@@ -10276,6 +10307,10 @@ body::-webkit-scrollbar-thumb:hover,
   padding: 0 10px;
   position: relative;
   z-index: 1;
+}
+
+.cl-message-bubble--card-only:has(.cl-post-message-embed) > .cl-message-reactions-row {
+  margin-top: 0 !important;
 }
 
 .cl-message-bubble--card-only > .cl-message-time {

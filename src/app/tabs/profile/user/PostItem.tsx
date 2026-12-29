@@ -23,7 +23,7 @@ import {
   IReference,
 } from "@/reusables/vars/interfaces";
 import { useSelector } from "react-redux";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import "react-responsive-carousel/lib/styles/carousel.min.css";
 import { Carousel } from "react-responsive-carousel";
 import Modal from "@/app/reusables/Modal";
@@ -65,6 +65,7 @@ function PostItem({
   showSceneActions = true,
   inFeed = false,
   sharedFeedCard,
+  conversationPostHref,
 }: {
   isSharePreview: boolean;
   mp: IPost;
@@ -76,6 +77,7 @@ function PostItem({
   inFeed?: boolean;
   /** When embedded in a reshare, autoplay observes the enclosing feed card. */
   sharedFeedCard?: { readonly current: HTMLElement | null };
+  conversationPostHref?: string;
 }) {
   const authentication: AuthenticationInterface = useSelector(
     (state: any) => state.authentication,
@@ -97,6 +99,9 @@ function PostItem({
   const [toggleEmojis, settoggleEmojis] = useState<boolean>(false);
   const [emojiLoading, setemojiLoading] = useState<boolean>(false);
   const [postState, setpostState] = useState<IPost>(mp);
+  const caption = postState.caption ?? "";
+  const references = postState.references ?? [];
+  const reactionPreview = postState.preview;
   const readOnly = postState.read_only === true;
   const isScene = postState.content_type === "scene";
   const [sceneSavePending, setSceneSavePending] = useState(false);
@@ -146,7 +151,7 @@ function PostItem({
 
   // Pending community posts have no engagement score until publication.
   const toggleActivityCounts = useMemo(() => {
-    const reactionsCount = postState.preview.reduce(
+    const reactionsCount = (postState.preview ?? []).reduce(
       (sum, item) => sum + item.count,
       0,
     );
@@ -157,8 +162,8 @@ function PostItem({
   }, [postState]);
 
   const total_reactions = useMemo(
-    () => postState.preview.reduce((sum, item) => sum + item.count, 0),
-    [postState],
+    () => (reactionPreview ?? []).reduce((sum, item) => sum + item.count, 0),
+    [reactionPreview],
   );
 
   const commentsCount = useMemo(
@@ -168,14 +173,8 @@ function PostItem({
   const shareCount = useMemo(() => postState.score?.shares_count ?? 0, [postState]);
 
   useEffect(() => {
-    if (postState) {
-      if (postState.caption.length >= 600) {
-        setminimizedCaption(true);
-      } else {
-        setminimizedCaption(false);
-      }
-    }
-  }, [postState]);
+    setminimizedCaption(caption.length >= 600);
+  }, [caption]);
 
   const onProcessEmojiSelection = (emoji_id: string | null) => {
     if (isScene) priorSceneReaction.current = postState.entity_reaction;
@@ -238,7 +237,7 @@ function PostItem({
   });
 
   useEffect(() => {
-    if (readOnly || !authentication.auth) { sessionStartTimeRef.current = null; return; }
+    if (readOnly || conversationPostHref || !authentication.auth) { sessionStartTimeRef.current = null; return; }
     const isInNewsfeed = location.pathname === "/";
     if (!isOwnPost || isInNewsfeed) {
       if (isInView) {
@@ -263,7 +262,7 @@ function PostItem({
         });
       }
     }
-  }, [authentication.auth, authentication.user.entity_id, author, isInView, isOwnPost, postState, location, readOnly]);
+  }, [authentication.auth, authentication.user.entity_id, author, isInView, isOwnPost, postState, location, readOnly, conversationPostHref]);
 
   if (!communityAccessible || postState.deleted_at || (!show_archived && postState.is_archived) ||
       (!readOnly && postState.community && postState.approval != null && postState.approval !== 1)) {
@@ -323,7 +322,13 @@ function PostItem({
 
   const sceneSave = { toggle: toggleSceneSave, pending: sceneSavePending };
   const headerAvatarSize = isScene ? 44 : 35;
-  const postOptions = authentication.auth && !readOnly && (!isScene || showSceneActions) && (
+  const conversationFooter = conversationPostHref && (
+    <Link className="cl-post-message-open cl-text-body-sm tw-font-semibold" to={conversationPostHref}>
+      Open post
+    </Link>
+  );
+
+  const postOptions = authentication.auth && !readOnly && !conversationPostHref && (!isScene || showSceneActions) && (
     <PostOptions
       post={postState}
       saveAction={isScene ? sceneSave : undefined}
@@ -501,7 +506,7 @@ function PostItem({
           <FeedReasonBanner reason={mp.feed_reason} className="cl-scene-feed-reason" />
         )}
         <SceneCard
-          key={postState.references[0]?.reference}
+          key={references[0]?.reference}
           post={postState}
           header={postHeader}
           options={postOptions}
@@ -529,6 +534,7 @@ function PostItem({
             onFinish: onSuccessEmojiSelection,
           }}
         />
+        {conversationFooter}
         {sceneViewer && (
           <aside
             ref={sceneThread}
@@ -620,7 +626,7 @@ function PostItem({
                 Expand
               </button>
             )}
-            {!minimizedCaption && postState.caption.length >= 600 && (
+            {!minimizedCaption && caption.length >= 600 && (
               <button
                 onClick={() => {
                   setminimizedCaption(true);
@@ -636,7 +642,7 @@ function PostItem({
                   <div
                     style={{
                       maxWidth:
-                        postState.references.length > 0
+                        references.length > 0
                           ? postState.is_shared
                             ? window.innerWidth >= 842
                               ? "600px"
@@ -646,7 +652,7 @@ function PostItem({
                             ? "600px"
                             : "none",
                     }}
-                    className={`cl-post-item-modal-shell custom:tw-rounded-[7px] tw-rounded-[0px] custom:tw-w-[95%] custom:tw-h-[95%] tw-w-[100%] tw-h-[100%] custom:tw-max-h-[800px] tw-max-h-full tw-flex tw-flex-row tw-flex-wrap ${postState.is_shared || postState.references.length === 0
+                    className={`cl-post-item-modal-shell custom:tw-rounded-[7px] tw-rounded-[0px] custom:tw-w-[95%] custom:tw-h-[95%] tw-w-[100%] tw-h-[100%] custom:tw-max-h-[800px] tw-max-h-full tw-flex tw-flex-row tw-flex-wrap ${postState.is_shared || references.length === 0
                       ? ""
                       : "custom:tw-overflow-hidden"
                       } tw-overflow-auto ${window.innerWidth >= 842 ? "x-scroll" : "t-scroll"
@@ -671,7 +677,7 @@ function PostItem({
                         showIndicators={false}
                         showThumbs={false}
                       >
-                        {postState.references.map((mpr: IReference) => {
+                        {references.map((mpr: IReference) => {
                           if (mpr.reference_media_type.includes("image")) {
                             return (
                               <div
@@ -710,12 +716,12 @@ function PostItem({
                       </Carousel>
                     )}
                     <div
-                      className={`tw-flex tw-flex-1 tw-max-w-full ${postState.references.length > 0
+                      className={`tw-flex tw-flex-1 tw-max-w-full ${references.length > 0
                         ? postState.is_shared
                           ? "custom:tw-max-w-full"
                           : "custom:tw-max-w-[440px]"
                         : "custom:tw-max-w-full"
-                        } tw-min-w-[350px] cl-post-item-modal-side tw-flex-col tw-pb-[10px] ${postState.is_shared || postState.references.length === 0
+                        } tw-min-w-[350px] cl-post-item-modal-side tw-flex-col tw-pb-[10px] ${postState.is_shared || references.length === 0
                           ? ""
                           : "custom:tw-h-full"
                         }`}
@@ -846,7 +852,7 @@ function PostItem({
                           </button>
                         )}
                         {!minimizedCaption &&
-                          postState.caption.length >= 600 && (
+                          caption.length >= 600 && (
                             <button
                               onClick={() => {
                                 setminimizedCaption(true);
@@ -857,7 +863,7 @@ function PostItem({
                             </button>
                           )}
                         {postState.is_shared &&
-                          postState.references.map((mpu: any, i: number) => {
+                          references.map((mpu: any, i: number) => {
                             return (
                               <LoadedPostItem key={i} postID={mpu.reference} readOnly={readOnly} />
                             );
@@ -879,7 +885,7 @@ function PostItem({
                             className="tw-w-full tw-flex tw-flex-row tw-gap-[15px] tw-items-center tw-overflow-hidden"
                           >
                             <div className="tw-flex tw-flex-row">
-                              {postState.preview
+                              {(reactionPreview ?? [])
                                 .filter((flt) => flt.count > 0)
                                 .map((mp, i) => {
                                   if (emojilist.length > 0) {
@@ -1037,23 +1043,23 @@ function PostItem({
                 }
               />
             )}
-            {postState.references.length > 0 && !postState.is_shared && (
+            {references.length > 0 && !postState.is_shared && (
               <div
                 className={`cl-feed-card__media-grid tw-w-[calc(100%+40px)] tw-flex tw-flex-row tw-flex-wrap tw-gap-[2px] ${
                   // A lone photo or video is as tall as its own shape; the
                   // grid's floor would pad a landscape one out with empty space.
-                  postState.references.length === 1 &&
-                    /image|video/.test(postState.references[0].reference_media_type)
+                  references.length === 1 &&
+                    /image|video/.test(references[0].reference_media_type)
                     ? ""
                     : "tw-min-h-[400px]"
                   }`}
               >
                 {" "}
                 {/**tw-bg-[var(--surface-2)]*/}
-                {postState.references.map((mpu: IReference, i: number) => {
+                {references.map((mpu: IReference, i: number) => {
                   if (i <= 3) {
                     if (mpu.reference_media_type.includes("image")) {
-                      if (postState.references.length === 1) {
+                      if (references.length === 1) {
                         // Alone, a photo spans the card at its own height (up
                         // to a cap), rather than a fixed 500px-tall crop.
                         return (
@@ -1087,7 +1093,7 @@ function PostItem({
                         );
                       }
                     } else if (mpu.reference_media_type.includes("video")) {
-                      if (postState.references.length === 1) {
+                      if (references.length === 1) {
                         // Alone, a video spans the card at its own height (up
                         // to a cap), rather than the grid's 400px tile.
                         return (
@@ -1117,7 +1123,7 @@ function PostItem({
                     }
                   }
                 })}
-                {postState.references.length > 4 && (
+                {references.length > 4 && (
                   <div
                     onClick={() => {
                       settogglePostCarousel(true);
@@ -1127,19 +1133,19 @@ function PostItem({
                     <div className="tw-cursor-pointer tw-select-none tw-relative tw-h-full tw-w-full tw-bg-[var(--surface-2)] tw-opacity-[0.85] tw-top-0 tw-left-0 tw-z-[1] tw-flex tw-items-center tw-justify-center">
                       <div>
                         <span className="tw-text-[var(--text)] tw-font-Inter tw-font-semibold cl-text-display-xl">
-                          + {postState.references.length - 4}
+                          + {references.length - 4}
                         </span>
                       </div>
                     </div>
-                    {postState.references[4].reference_media_type ===
+                    {references[4].reference_media_type ===
                       "image" ? (
                       <CachedImage
-                        src={postState.references[4].reference}
+                        src={references[4].reference}
                         className="tw-w-full tw-h-full tw--ml-[100%] tw-object-cover"
                       />
                     ) : (
                       <video
-                        src={postState.references[4].reference}
+                        src={references[4].reference}
                         className="tw-w-full tw-h-full tw--ml-[100%]"
                       />
                     )}
@@ -1148,13 +1154,13 @@ function PostItem({
               </div>
             )}
             {postState.is_shared &&
-              postState.references.map((mpu: any, i: number) => {
+              references.map((mpu: any, i: number) => {
                 return (
                   <LoadedPostItem
                     key={i}
                     postID={mpu.reference}
                     readOnly={readOnly}
-                    sharedFeedCard={canAutoPlay && postState.references.length === 1 ? feedCard : undefined}
+                    sharedFeedCard={canAutoPlay && references.length === 1 ? feedCard : undefined}
                   />
                 );
               })}
@@ -1173,7 +1179,7 @@ function PostItem({
                 className="tw-w-full tw-flex tw-flex-row tw-gap-[15px] tw-items-center tw-overflow-hidden"
               >
                 <div className="tw-flex tw-flex-row">
-                  {postState.preview
+                  {(reactionPreview ?? [])
                     .filter((flt) => flt.count > 0)
                     .map((mp, i) => {
                       if (emojilist.length > 0) {
@@ -1297,6 +1303,7 @@ function PostItem({
           )}
         </div>
       )}
+      {conversationFooter}
     </div>
   );
 }

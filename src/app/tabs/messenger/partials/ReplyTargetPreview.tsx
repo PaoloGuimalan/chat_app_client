@@ -5,14 +5,14 @@ import { IoImageOutline, IoTimeOutline } from "react-icons/io5";
 import CachedImage from "@/app/reusables/cachers/CachedImage";
 import LoadedPostItem from "@/app/tabs/profile/user/LoadedPostItem";
 import type { ReplyTargetCard } from "@/reusables/vars/interfaces";
-import { isReplyCardExpired, isScenePost } from "@/reusables/hooks/replyTargets";
+import { isEventPost, isReplyCardExpired, isScenePost } from "@/reusables/hooks/replyTargets";
 
 /**
  * The quoted card above a message that replies to - or sends - a post, a
  * moment or a thought. Message replies keep ReplyingToPreview; this is the
  * other three, drawn from the server's `replyedtarget`.
  *
- * One layout for all three: a thumbnail (or a glyph when there is no media),
+ * Quotes use a thumbnail (or a glyph when there is no media),
  * the author, and a line of text. A card that is expired or unavailable keeps
  * the author - so the reply still reads as "about Ana's moment" - and swaps
  * the content for a muted line saying why it is gone.
@@ -21,7 +21,7 @@ function ReplyTargetPreview({
   card,
   yourReply,
   asMessage = false,
-  embedScene = false,
+  embedPost = false,
   scene = false,
 }: {
   card: ReplyTargetCard;
@@ -31,7 +31,7 @@ function ReplyTargetPreview({
    * one: drawn at full strength like any bubble - not the faded quote look.
    */
   asMessage?: boolean;
-  embedScene?: boolean;
+  embedPost?: boolean;
   scene?: boolean;
 }) {
   const navigate = useNavigate();
@@ -52,17 +52,22 @@ function ReplyTargetPreview({
   const unavailable = card.status === "unavailable";
   const live = !expired && !unavailable;
   const scenePost = card.type === "post" && (scene || isScenePost(card));
+  const eventPost = isEventPost(card);
+  const event = eventPost ? card.content?.event : null;
   const postId = card.content?.shared_post_id || card.id;
+  const postHref = `/post/${encodeURIComponent(postId)}`;
 
   const kindLabel = scenePost
     ? "Scene"
-    : card.type === "moment"
-      ? "Moment"
-      : card.type === "thought"
-        ? "Thought"
-        : card.content?.shared_post_id
-          ? "Shared post"
-          : "Post";
+    : eventPost
+      ? "Event post"
+      : card.type === "moment"
+        ? "Moment"
+        : card.type === "thought"
+          ? "Thought"
+          : card.content?.shared_post_id
+            ? "Shared post"
+            : "Post";
 
   const goneLine = unavailable
     ? `This ${scenePost ? "Scene" : card.type} is no longer available`
@@ -72,7 +77,7 @@ function ReplyTargetPreview({
   // viewer in phase 2, and a thought is entirely on the card already.
   const opensPost = live && card.type === "post";
   const openTarget = () => {
-    if (opensPost) navigate(scenePost ? `/scenes/${encodeURIComponent(postId)}` : `/post/${postId}`);
+    if (opensPost) navigate(scenePost ? `/scenes/${encodeURIComponent(postId)}` : postHref);
   };
 
   const thumbnail = live ? card.content?.thumbnail : null;
@@ -83,12 +88,16 @@ function ReplyTargetPreview({
   const showThumbnail =
     card.type === "moment" || (card.type === "post" && !!thumbnail);
   const text =
-    card.type === "thought" ? card.content?.text : card.content?.caption;
+    card.type === "thought" ? card.content?.text : event?.title || card.content?.caption;
 
-  if (live && scenePost && (asMessage || embedScene)) {
+  if (opensPost && (asMessage || embedPost)) {
+    const sharedId = card.id || postId;
     return (
-      <div className="div_messages_result_reply cl-scene-message-embed">
-        <LoadedPostItem key={postId} postID={postId} sceneOnly />
+      <div
+        className="div_messages_result_reply cl-post-message-embed"
+        style={{ marginInlineStart: yourReply ? "auto" : undefined }}
+      >
+        <LoadedPostItem key={sharedId} postID={sharedId} conversation />
       </div>
     );
   }

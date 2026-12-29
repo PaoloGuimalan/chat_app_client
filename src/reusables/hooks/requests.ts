@@ -1537,7 +1537,7 @@ const NotificationsGroupedSectionRequest = async (
 
 const ReadNotificationsRequest = (items: INotificationV2[] = []) => {
   const community_summaries = items
-    .filter(item => item.type === "community_admin_activity"
+    .filter(item => (item.type === "community_admin_activity" || item.type === "event_admin_activity")
       && typeof item.notificationID === "string" && item.notificationID.length > 0)
     .map(item => ({ notificationID: item.notificationID }));
   return Axios.post(

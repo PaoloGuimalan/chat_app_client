@@ -26,6 +26,7 @@ import { timeSince } from "@/reusables/hooks/reusable";
 import PostPrivacyIcon from "@/app/reusables/PostPrivacyIcon";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import LoadedPostItem from "./LoadedPostItem";
+import { EventAnnouncement } from "@/app/calendar/EventAnnouncement";
 import { motion } from "framer-motion";
 import PostEmojis from "@/app/reusables/PostEmojis";
 import { BiLike } from "react-icons/bi";
@@ -81,6 +82,8 @@ function PostPreviewModal({
   const emojilist: Emoji[] = useSelector((state: any) => state.emojilist);
   const navigate = useNavigate();
   const location = useLocation();
+  const caption = post.caption ?? "";
+  const references = post.references ?? [];
   const canInteract = authentication.auth &&
     (!post.community?.is_private || post.community.is_member);
 
@@ -158,24 +161,24 @@ function PostPreviewModal({
   };
 
   const toggleActivityCounts = useMemo(() => {
-    const reactionsCount = post.preview.reduce(
+    const reactionsCount = (post.preview ?? []).reduce(
       (sum, item) => sum + item.count,
       0,
     );
-    const activityCount = post.score.comments_count + post.score.shares_count;
+    const activityCount = (post.score?.comments_count ?? 0) + (post.score?.shares_count ?? 0);
 
     return reactionsCount + activityCount;
   }, [post]);
 
   const total_reactions = useMemo(() => {
-    return post.preview.reduce((sum, item) => sum + item.count, 0);
+    return (post.preview ?? []).reduce((sum, item) => sum + item.count, 0);
   }, [post]);
 
   const commentsCount = useMemo(() => {
-    return post.score.comments_count;
+    return post.score?.comments_count ?? 0;
   }, [post]);
   const shareCount = useMemo(() => {
-    return post.score.shares_count;
+    return post.score?.shares_count ?? 0;
   }, [post]);
 
   // The shell, built once and then either portaled into an overlay or returned
@@ -191,7 +194,7 @@ function PostPreviewModal({
   // details pane stays at its fixed side width.
   const shellMaxWidth = asPage
     ? "none"
-    : post.references.length > 0
+    : references.length > 0
       ? post.is_shared
         ? window.innerWidth >= 842
           ? "600px"
@@ -206,7 +209,7 @@ function PostPreviewModal({
   // has no second pane. Its reading column is therefore the only thing on the
   // page and needs its own cap; with media, the column is already bounded as a
   // side pane and the carousel absorbs the extra width instead.
-  const isTextOnly = post.references.length === 0 || post.is_shared;
+  const isTextOnly = references.length === 0 || post.is_shared;
   const capsReadingColumn = asPage && isTextOnly;
 
   const shell = (
@@ -215,7 +218,7 @@ function PostPreviewModal({
       className={`cl-feed-card cl-feed-card__modal-shell ${asPage
         ? "cl-feed-card__modal-shell--page tw-w-full tw-h-full tw-rounded-[0px] tw-max-h-full tw-mx-auto"
         : "custom:tw-rounded-[7px] tw-rounded-[0px] custom:tw-w-[95%] custom:tw-h-[95%] tw-w-[100%] tw-h-[100%] custom:tw-max-h-[800px] tw-max-h-full"
-        } tw-flex tw-flex-row tw-flex-wrap ${post.is_shared || post.references.length === 0
+        } tw-flex tw-flex-row tw-flex-wrap ${post.is_shared || references.length === 0
           ? ""
           : "custom:tw-overflow-hidden"
         } tw-overflow-auto ${window.innerWidth >= 842 ? "x-scroll" : "t-scroll"}`}
@@ -226,7 +229,7 @@ function PostPreviewModal({
           showIndicators={false}
           showThumbs={false}
         >
-          {post.references.map((mpr: IReference) => {
+          {references.map((mpr: IReference) => {
             if (mpr.reference_media_type.includes("image")) {
               return (
                 <div
@@ -276,13 +279,13 @@ function PostPreviewModal({
         // unbounded exactly as before.
         className={`tw-flex tw-flex-1 tw-max-w-full ${capsReadingColumn
           ? "custom:tw-max-w-[600px] tw-mx-auto"
-          : post.references.length > 0
+          : references.length > 0
             ? post.is_shared
               ? "custom:tw-max-w-full"
               : "custom:tw-max-w-[460px]"
             : "custom:tw-max-w-full"
           } tw-min-w-[350px] cl-feed-card__modal-side ${asPage ? "cl-feed-card__modal-side--page" : ""
-          } tw-flex-col tw-pb-[10px] ${post.is_shared || post.references.length === 0
+          } tw-flex-col tw-pb-[10px] ${post.is_shared || references.length === 0
             ? ""
             : "custom:tw-h-full"
           }`}
@@ -394,9 +397,11 @@ function PostPreviewModal({
               } tw-overflow-y-hidden`}
           >
             <span ref={textRef} className={`cl-text-body tw-text-left c1`}>
-              {post.caption}
+              {caption}
             </span>
           </div>
+          {post.content_type === "event" && (post.event ? <EventAnnouncement event={post.event} /> :
+            <div className="cl-event-unavailable">Event unavailable</div>)}
           {/* Same renderer the profile feed uses, so a link in a post
                   shows its preview card here instead of a bare URL. */}
           {post.link_preview && (
@@ -412,7 +417,7 @@ function PostPreviewModal({
               Expand
             </button>
           )}
-          {!minimizedCaption && post.caption.length >= 600 && (
+          {!minimizedCaption && caption.length >= 600 && (
             <button
               onClick={() => {
                 setminimizedCaption(true);
@@ -423,7 +428,7 @@ function PostPreviewModal({
             </button>
           )}
           {post.is_shared &&
-            post.references.map((mpu: any, i: number) => {
+            references.map((mpu: any, i: number) => {
               return <LoadedPostItem key={i} postID={mpu.reference} />;
             })}
         </div>
@@ -441,7 +446,7 @@ function PostPreviewModal({
               className="tw-w-full tw-flex tw-flex-row tw-gap-[15px] tw-items-center tw-overflow-hidden"
             >
               <div className="tw-flex tw-flex-row">
-                {post.preview
+                {(post.preview ?? [])
                   .filter((flt) => flt.count > 0)
                   .map((mp, i) => {
                     if (emojilist.length > 0) {

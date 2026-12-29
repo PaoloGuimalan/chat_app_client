@@ -141,7 +141,7 @@ function SavedPostItem({ savedPost }: { savedPost: ISavedPost }) {
         <ContributionAvatar entity={author} size={isMobileView ? 85 : 120} />
         <div className="tw-flex tw-flex-col tw-flex-1 tw-items-start">
           <div className="tw-flex tw-flex-col tw-gap-[6px] tw-p-[5px] tw-items-start tw-flex-1">
-            {savedCurrent.caption.trim() === "" ? (
+            {(savedCurrent.caption ?? "").trim() === "" ? (
               <span className="cl-text-body tw-font-semibold tw-font-Inter tw-text-[var(--text)]">
                 {author ? author.details.name ?? author.details.first_name : "Anonymous member"}
                 {"'s"} Post

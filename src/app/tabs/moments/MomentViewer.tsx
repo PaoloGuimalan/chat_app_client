@@ -271,7 +271,8 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
   const sharedId = isSharedMoment(current) ? mediaOf(current)?.reference : undefined;
   const sharedPost = sharedId ? sharedPosts[sharedId] : undefined;
   const sharedScene = sharedPost?.content_type === "scene";
-  const sharedKind = sharedScene ? "Scene" : "post";
+  const sharedEvent = sharedPost?.content_type === "event";
+  const sharedKind = sharedScene ? "Scene" : sharedEvent ? "event post" : "post";
   const author = current?.entity;
 
   const alert = (type: string, content: string) =>
@@ -767,7 +768,7 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
           style={{
             pointerEvents: "auto",
             maxHeight: "100%",
-            overflow: sharedScene ? "auto" : "hidden",
+            overflow: sharedScene || sharedEvent ? "auto" : "hidden",
           }}
           onClick={(e) => e.stopPropagation()}
           onPointerDown={event => { if (mobile) event.stopPropagation(); }}
