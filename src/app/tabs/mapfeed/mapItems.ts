@@ -3,6 +3,7 @@ import { Point, type Map as LibreMap } from "maplibre-gl";
 import envs from "@/reusables/hooks/env_configs";
 import { firstPartyClient } from "@/reusables/hooks/requests";
 import type { Place } from "./mapNavigation";
+import type { CalendarEvent } from "@/app/calendar/calendarApi";
 
 export interface ItemIcon { key: string; label: string; glyph: string; image_url: string | null }
 export interface ItemSource {
@@ -14,6 +15,11 @@ export interface ItemSource {
 export type Audience = "private" | "connections" | "members";
 export const itemPriorities = ["main", "high", "scheduled", "low"] as const;
 export type ItemPriority = typeof itemPriorities[number];
+export interface EventMapPin {
+  id: string; place_id: string | null; latitude: number; longitude: number;
+  effective_priority: "main" | "high"; opacity: number; marker_badge: "clock" | "play";
+  host: CalendarEvent["host"]; events: CalendarEvent[];
+}
 export interface MapItem extends Place {
   id: string; description: string; icon_key: string; icon: ItemIcon;
   audience: Audience; source: ItemSource; can_edit: boolean; priority?: ItemPriority;
@@ -110,9 +116,10 @@ function groundFootprint(map: LibreMap, bounds: ReturnType<LibreMap["getBounds"]
   return JSON.stringify(footprint.map((point) => point.wrap().toArray()));
 }
 
-export function useViewportItems(map: LibreMap | null, handle: string | undefined, revision: string) {
+export function useViewportItems(map: LibreMap | null, handle: string | undefined, revision: string, includeEvents: boolean) {
   const [items, setItems] = useState<MapItem[]>([]);
   const [places, setPlaces] = useState<Place[]>([]);
+  const [eventPins, setEventPins] = useState<EventMapPin[]>([]);
   const [source, setSource] = useState<ItemSource | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const activeRequest = useRef<AbortController>();
@@ -131,7 +138,7 @@ export function useViewportItems(map: LibreMap | null, handle: string | undefine
         const east = bounds.getNorthEast().wrap().lng;
         const fullWorld = bounds.getEast() - bounds.getWest() >= 360 || west === east;
         const params = {
-          handle, zoom,
+          handle, zoom, include_events: includeEvents || undefined,
           west: fullWorld ? -180 : west, east: fullWorld ? 180 : east,
           south: bounds.getSouth(), north: bounds.getNorth(),
           footprint: fullWorld ? undefined : groundFootprint(map, bounds),
@@ -146,32 +153,38 @@ export function useViewportItems(map: LibreMap | null, handle: string | undefine
         last = key;
         try {
           const { data } = await firstPartyClient.get<{
-            items: MapItem[]; source: ItemSource | null; places?: Place[];
+            items: MapItem[]; source: ItemSource | null; places?: Place[]; event_pins?: EventMapPin[];
           }>(
             url("items/viewport/"), { ...options(current.signal), params });
           if (disposed || current.signal.aborted) return;
           setItems(data.items); setSource(data.source); setUnavailable(false);
           setPlaces(data.places ?? []);
+          setEventPins(data.event_pins ?? []);
         } catch (error) {
           if (disposed || current.signal.aborted) return;
           last = "";
           setItems([]);
           setPlaces([]);
+          setEventPins([]);
           setUnavailable((error as { response?: { status?: number } })?.response?.status === 404);
         }
       }, 320);
     };
     map.on("moveend", schedule);
     map.on("resize", schedule);
+    const refreshEvents = includeEvents ? window.setInterval(() => {
+      if (!document.hidden) { last = ""; schedule(); }
+    }, 60_000) : undefined;
     schedule();
     return () => {
       disposed = true;
       window.clearTimeout(timer);
+      window.clearInterval(refreshEvents);
       request?.abort();
       map.off("moveend", schedule);
       map.off("resize", schedule);
     };
-  }, [map, handle, revision]);
+  }, [map, handle, revision, includeEvents]);
 
   function applyItemChange(id: string, saved?: MapItem) {
     activeRequest.current?.abort();
@@ -180,5 +193,5 @@ export function useViewportItems(map: LibreMap | null, handle: string | undefine
       : previous.filter((item) => item.id !== id));
   }
 
-  return { items, places, source, unavailable, applyItemChange };
+  return { items, places, eventPins, source, unavailable, applyItemChange };
 }

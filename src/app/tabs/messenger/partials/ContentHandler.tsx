@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { AnimatePresence, motion, useInView } from "framer-motion";
 import { useSelector } from "react-redux";
+import { EventMessageCard, eventMessageId } from "@/app/calendar/EventAnnouncement";
 import ReplyingToPreview from "./ReplyingToPreview";
 import ReplyTargetPreview from "./ReplyTargetPreview";
 import { isScenePost, replyCardOf, sentPostLabel } from "@/reusables/hooks/replyTargets";
@@ -564,7 +565,16 @@ function ContentHandler({
       </motion.div>
     );
   } else {
-    if (cnvs.messageType == "text" || isPostMessage) {
+    if (cnvs.messageType === "event") {
+      const id = eventMessageId(cnvs.content);
+      return <div ref={ref} data-message-id={cnvs.messageID} className="div_messages_result">
+        {renderSenderAvatar()}
+        <div className="cl-event-message" data-own={isCurrentUserSender}>
+          {renderSenderLabel()}
+          {id ? <EventMessageCard key={id} eventId={id} /> : <div className="cl-event-unavailable">Event unavailable</div>}
+        </div>
+      </div>;
+    } else if (cnvs.messageType == "text" || isPostMessage) {
       return (
         <motion.div
           ref={ref}

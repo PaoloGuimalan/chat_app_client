@@ -84,6 +84,7 @@ import { Avatar, Icon, useTheme } from "@/reusables/design";
 import envs from "@/reusables/hooks/env_configs";
 import ConversationV2 from "../tabs/messenger/ConversationV2";
 import ConversationBubbleDock from "../tabs/messenger/partials/ConversationBubbleDock";
+import { CalendarRoute } from "../calendar/CalendarRoute";
 
 interface RailItem {
   key: string;
@@ -542,6 +543,8 @@ function Home({ setNextPath }: { setNextPath: (path: string | null) => void }) {
             >
               <Routes>
                 <Route path="/" element={<DesktopHome />} />
+                <Route path="/calendar/*" element={<CalendarRoute mobile={false} />} />
+                <Route path="/events/*" element={<CalendarRoute mobile={false} />} />
                 <Route path="/notes" element={authentication.allowed_modules.includes("module.notes.access") ? <Notes /> : <Navigate to="/" />} />
                 <Route path="/:userID/*" element={<ProfileContainer />} />
                 <Route path="/realms/*" element={<RealmContainer />} />

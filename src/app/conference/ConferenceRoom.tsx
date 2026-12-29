@@ -2,7 +2,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { eventHref } from "@/app/calendar/calendarApi";
 import { AiOutlineLoading3Quarters } from "react-icons/ai";
 import { FiArrowRight, FiVideo, FiVideoOff } from "react-icons/fi";
 import { BsFillMicFill, BsFillMicMuteFill } from "react-icons/bs";
@@ -237,6 +238,14 @@ function ConferenceRoom() {
     const validStartAt = startAt && !isNaN(startAt.getTime()) ? startAt : null;
     const validExpiresAt =
       expiresAt && !isNaN(expiresAt.getTime()) ? expiresAt : null;
+
+    if (scheduleSource.conversationInfo?.event_id && !validStartAt) {
+      return {
+        canJoin: false,
+        statusLabel: "Meeting ended",
+        helperLabel: "This event has no upcoming meeting.",
+      };
+    }
 
     if (validStartAt && now < validStartAt) {
       return {
@@ -654,9 +663,11 @@ function ConferenceRoom() {
   }, [realmId, roomSlug]);
 
   const canJoinNow = canProceedToConference;
+  const eventConference = roomInfo?.data?.conversationInfo ?? roomInfo?.conversationInfo;
   const showRequestPending =
     effectiveRequestPending && !effectiveInviteAccepted;
   const canRequestAccess =
+    !eventConference?.event_id &&
     roomIsPrivate &&
     !hostIsCreator &&
     !selfIsMember &&
@@ -747,6 +758,9 @@ function ConferenceRoom() {
                     <span className="tw-text-[18px] sm:tw-text-[22px] tw-font-semibold tw-tracking-[-0.02em] tw-truncate tw-max-w-full">
                       {roomData.groupdetails?.groupName || "Conference"}
                     </span>
+                    {eventConference?.event_id && <Link className="conference-list-event" to={eventHref(eventConference.event_id)}>
+                      {[eventConference.event_name, eventConference.event_host_name].filter(Boolean).join(" · ")}
+                    </Link>}
                     <span className="tw-text-[12px] sm:tw-text-[13px] tw-text-[var(--text-2)]">
                       Ready to join the meeting
                     </span>

@@ -5,6 +5,8 @@ import { useDispatch, useSelector } from "react-redux";
 import { HScrollRail } from "@/reusables/design";
 import { SET_PAGE_MODAL } from "@/redux/types";
 import Settings from "@/app/tabs/settings/Settings";
+import { CalendarDays } from "lucide-react";
+import { CALENDAR_PATH, useCalendarAvailability } from "@/app/calendar/calendarApi";
 import "../../../styles/account-menu.css";
 
 export default function AppShortcuts({
@@ -24,6 +26,7 @@ export default function AppShortcuts({
   );
   const username = useSelector((state: any) => state.authentication.user.username);
   const allowed = useSelector((state: any) => state.authentication.allowed_modules as string[]);
+  const { availability } = useCalendarAvailability();
   const items = [
     ...(!hideSettings
       ? [
@@ -40,6 +43,9 @@ export default function AppShortcuts({
     ...(!active?.is_switched && allowed.includes("module.diary.access")
       ? [{ name: "Diary", icon: appShortcutIcons.diary, route: `/${encodeURIComponent(username)}/diary` }]
       : []),
+    ...(availability === "enabled" ? [{
+      name: "Calendar", icon: <CalendarDays aria-hidden="true" className="cl-calendar-shortcut-icon" />, route: CALENDAR_PATH,
+    }] : []),
     { name: "Conference", icon: appShortcutIcons.conference, route: "/conference" },
     { name: "Studio", icon: appShortcutIcons.studio, route: "/studio/" },
     { name: "Servers", icon: appShortcutIcons.servers, route: "/servers" },

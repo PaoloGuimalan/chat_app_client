@@ -479,6 +479,7 @@ export interface ICommunityMetadata {
 }
 
 export interface IPost {
+  event?: import("@/app/calendar/calendarApi").CalendarEvent | null;
   approval?: import('./realmApprovals').ApprovalState;
   read_only?: boolean;
   can_archive?: boolean;

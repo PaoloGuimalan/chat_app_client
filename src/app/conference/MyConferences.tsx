@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { FiArrowRight, FiCalendar, FiTrash2, FiVideo } from "react-icons/fi";
 import { Link } from "react-router-dom";
+import { eventHref } from "@/app/calendar/calendarApi";
 import ConfirmModal from "@/app/widgets/modals/ConfirmModal";
 import { notify, notifyRequestError } from "@/reusables/hooks/errormessages";
 import { deleteRealm, getRealmLifecycle } from "@/reusables/hooks/realmLifecycleRequests";
@@ -13,6 +14,9 @@ interface ConferenceSummary {
   slug: string | null;
   my_role: string | null;
   starts_at: string | null;
+  event_id?: string;
+  event_name?: string;
+  event_host_name?: string;
   capabilities?: { can_delete_realm?: boolean };
 }
 
@@ -162,6 +166,9 @@ export default function MyConferences() {
                   </span>
                   <div className="conference-list-details">
                     <strong>{conference.name}</strong>
+                    {conference.event_id && <Link className="conference-list-event" to={eventHref(conference.event_id)}>
+                      {[conference.event_name, conference.event_host_name].filter(Boolean).join(" · ")}
+                    </Link>}
                     <div className="conference-list-labels">
                       <span className="conference-list-mode">{scheduled ? "Scheduled" : "Instant"}</span>
                       <span>{conference.my_role === "owner" ? "Owner" : "Member"}</span>

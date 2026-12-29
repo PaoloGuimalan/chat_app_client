@@ -215,3 +215,26 @@
   .mf-root[data-mobile=true] .mf-items-list .mf-group-menu { top: auto; bottom: calc(100% + 6px); }
   .mf-root[data-mobile=true] .mf-save-place { max-height: 81%; }
 }
+.mf-event-pin {
+  position: absolute; top: 0; left: 0; width: 36px; height: 36px; margin: -36px 0 0 -18px;
+  display: grid; place-items: center; border-radius: 10px; border: 2px solid var(--surface);
+  box-shadow: 0 3px 9px #10141c38; background: var(--surface); color: #d44774;
+  cursor: pointer; pointer-events: auto; opacity: var(--event-pin-opacity, 1);
+}
+.mf-event-pin[hidden] { display: none; }
+.mf-event-pin[data-edge=true] { margin-top: -18px; opacity: calc(var(--event-pin-opacity, 1) * .82); }
+.mf-event-pin-badge,.mf-event-pin-host { position: absolute; bottom: -5px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: var(--surface); }
+.mf-event-pin-badge { left: -5px; width: 16px; height: 16px; }
+.mf-event-pin-host { right: -5px; overflow: hidden; }
+.mf-event-panel { position: absolute; z-index: 12; left: 14px; bottom: 12px; width: min(340px, calc(100% - 28px)); padding: 12px; display: grid; gap: 8px; color: var(--text); }
+.mf-event-panel header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.mf-event-panel h2 { margin: 0; font-size: var(--fs-body, 14px); }
+.mf-event-panel small { color: var(--text-2); }
+.mf-event-panel button { border: none; cursor: pointer; }
+.mf-event-panel-close { background: none; color: var(--text); }
+.mf-event-status { display: flex; align-items: center; gap: 6px; }
+.mf-event-panel-list { max-height: min(40vh, 260px); overflow: auto; }
+.mf-event-panel-list a { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--text); padding: 8px 0; border-top: 1px solid var(--border); }
+.mf-event-panel-list a span { flex: 1; }
+.mf-event-panel-list small { display: block; }
+.mf-root[data-mobile=true] .mf-event-panel { bottom: 0; left: 0; width: 100%; border-radius: 14px 14px 0 0; }

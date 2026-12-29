@@ -91,6 +91,8 @@
   font-size: var(--fs-body);
   font-weight: 600;
 }
+.conference-list-event { color: var(--brand); font-size: var(--fs-caption, 12px); text-decoration: none; overflow-wrap: anywhere; }
+.conference-list-event:hover { text-decoration: underline; }
 
 .conference-list-details time,
 .conference-list-status {

@@ -1,4 +1,5 @@
 import { ContributionAvatar, ContributionName } from "@/app/reusables/ContributionAuthor";
+import { EventAnnouncement } from "@/app/calendar/EventAnnouncement";
 import { contributionAuthor, ownsContribution } from "@/reusables/hooks/contributionIdentity";
 import PostDestination from "@/app/reusables/PostDestination";
 import { communityProfilePath } from "@/reusables/routing/communityPaths";
@@ -586,8 +587,10 @@ function PostItem({
             <FeedReasonBanner reason={mp.feed_reason} />
           )}
           {postHeader}
+          {postState.content_type === "event" && (postState.event ? <EventAnnouncement event={postState.event} /> :
+            <div className="cl-event-unavailable">Event unavailable</div>)}
           <div
-            className={`tw-w-full tw-flex tw-flex-col tw-items-center tw-gap-[10px] tw-min-h-[35px] tw-justify-center`}
+            className={`tw-w-full tw-flex tw-flex-col tw-items-center tw-gap-[10px] ${postState.content_type === "event" ? "" : "tw-min-h-[35px]"} tw-justify-center`}
           >
             <div
               ref={textContainerRef}

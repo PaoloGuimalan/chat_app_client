@@ -24,6 +24,7 @@ import PostPage from "./app/tabs/feed/PostPage";
 import { AuthenticationInterface } from "./reusables/vars/interfaces";
 import Setup from "./app/auth/Setup";
 import ConferenceContainer from "./app/conference/ConferenceContainer";
+import { CalendarRoute } from "./app/calendar/CalendarRoute";
 import PolicyPage from "./app/legal/PolicyPage";
 import DeleteAccount from "./app/legal/DeleteAccount";
 import Support from "./app/legal/Support";
@@ -160,6 +161,10 @@ function App() {
         })}
       </div>
       <Routes>
+        {screensizelistener.W < 800 && authentication.auth && authentication.user.isVerified && authentication.user.isComplete && <>
+          <Route path="/calendar/*" element={<CalendarRoute mobile />} />
+          <Route path="/events/*" element={<CalendarRoute mobile />} />
+        </>}
         <Route path="/conference" element={<ConferenceContainer />} />
         <Route path="/conference/:slug" element={<ConferenceContainer />} />
         {/* PUBLIC, and declared ABOVE the `/*` catch-all below - that route runs

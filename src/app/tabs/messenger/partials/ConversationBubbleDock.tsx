@@ -31,6 +31,7 @@ function previewText(conversation: any, selfEntityID: string): string {
   if (conversation.isDeleted) {
     return `${prefix}[Deleted message]`;
   }
+  if (conversation.messageType === "event") return `${prefix}Shared an event`;
   if (
     conversation.messageType === "text" ||
     conversation.messageType === "notif" ||

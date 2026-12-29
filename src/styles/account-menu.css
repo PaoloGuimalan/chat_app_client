@@ -31,6 +31,8 @@
 .cl-user-page-title{font-size:var(--fs-section-title,18px);font-weight:700;color:var(--text);margin:0 0 4px}
 .cl-user-page-subtitle{font-size:var(--fs-body-sm,13px);color:var(--text-2);margin:0}
 .cl-user-page-logout{align-self:flex-start;border:1px solid var(--border);border-radius:10px;padding:10px 16px;background:var(--surface);color:var(--danger,#e45468);font-weight:600;cursor:pointer}
+.cl-calendar-shortcut-icon{color:#ad2353}
+.cl-redesign[data-theme="dark"] .cl-calendar-shortcut-icon{color:#ff93b5}
 
 /* Compact app shortcuts and spacing inside the floating account widget. */
 .cl-account-popover .cl-account-profile{gap:10px;padding:8px}
