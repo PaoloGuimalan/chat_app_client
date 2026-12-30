@@ -247,7 +247,17 @@
 .mf-event-panel .cl-event-link { border: none; cursor: pointer; padding-inline: 6px; font-size: 13px; text-align: center; white-space: nowrap; }
 .mf-event-panel .cl-event-link--primary { background: var(--mf-event-ink); color: var(--surface); }
 .mf-event-panel-list { max-height: min(40vh, 260px); overflow: auto; }
-.mf-event-panel-list a { display: flex; align-items: center; gap: 8px; text-decoration: none; color: var(--text); padding: 8px 0; border-top: 1px solid var(--border); }
-.mf-event-panel-list a span { flex: 1; }
-.mf-event-panel-list small { display: block; }
+.mf-event-panel-list a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  text-decoration: none;
+  color: var(--text);
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.mf-event-row-copy { overflow-wrap: anywhere; }
+.mf-event-row-copy small { display: block; }
 .mf-event-panel-list a > .material-icons:first-child { color: var(--mf-event-ink); }

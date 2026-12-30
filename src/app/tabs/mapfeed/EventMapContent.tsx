@@ -42,7 +42,7 @@ export function EventPlacePanel({ pin, onClose, onPlace, onDirections, panelRef 
     {multiple ? <div className="mf-event-panel-list">
       {pin.events.map((event) => <Link key={`${event.id}:${event.occurrence_id}`} to={eventHref(event.id, event.occurrence_id)}
         state={{ calendarReturn: eventMapHref(event.id, event.occurrence_id) }}>
-        <Icon n={event.status === "live" ? "play_arrow" : "event"} s={19} /><span><strong>{event.title}</strong>
+        <Icon n={event.status === "live" ? "play_arrow" : "event"} s={19} /><span className="mf-event-row-copy"><strong>{event.title}</strong>
           <small>{event.status === "live" ? "In progress" : startLabel(event.starts_at)} · {event.host.name}</small></span>
         <Icon n="chevron_right" s={17} />
       </Link>)}
