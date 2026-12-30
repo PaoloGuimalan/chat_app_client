@@ -16,7 +16,7 @@
 .cl-event-info small { display: block; color: var(--text-2); }
 .cl-event-body p { margin: 0; color: var(--text-2); }
 .cl-event-links { display: flex; gap: 7px; flex-wrap: wrap; }
-.cl-event-link { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 6px 12px; border-radius: 8px; color: var(--text); background: var(--input); font-weight: 650; text-decoration: none; }
+.cl-event-link { display: inline-flex; align-items: center; justify-content: center; min-height: 34px; padding: 6px 12px; border: 0; border-radius: 8px; color: var(--text); background: var(--input); font-weight: 650; text-decoration: none; }
 .cl-event-announcement .cl-event-link--primary { background: var(--brand-600, #1769d1); color: white; }
 .cl-event-link:hover { filter: brightness(0.94); }
 .cl-event-message { flex: 1 1 auto; max-width: min(340px, 100%); min-width: 0; }

@@ -322,7 +322,10 @@ function PostItem({
 
   const sceneSave = { toggle: toggleSceneSave, pending: sceneSavePending };
   const headerAvatarSize = isScene ? 44 : 35;
-  const conversationFooter = conversationPostHref && (
+  const eventContent = postState.content_type === "event" && (postState.event
+    ? <EventAnnouncement event={postState.event} />
+    : <div className="cl-event-unavailable">Event unavailable</div>);
+  const conversationFooter = conversationPostHref && !isScene && (
     <Link className="cl-post-message-open cl-text-body-sm tw-font-semibold" to={conversationPostHref}>
       Open post
     </Link>
@@ -534,7 +537,6 @@ function PostItem({
             onFinish: onSuccessEmojiSelection,
           }}
         />
-        {conversationFooter}
         {sceneViewer && (
           <aside
             ref={sceneThread}
@@ -593,8 +595,7 @@ function PostItem({
             <FeedReasonBanner reason={mp.feed_reason} />
           )}
           {postHeader}
-          {postState.content_type === "event" && (postState.event ? <EventAnnouncement event={postState.event} /> :
-            <div className="cl-event-unavailable">Event unavailable</div>)}
+          {eventContent}
           <div
             className={`tw-w-full tw-flex tw-flex-col tw-items-center tw-gap-[10px] ${postState.content_type === "event" ? "" : "tw-min-h-[35px]"} tw-justify-center`}
           >
@@ -821,6 +822,7 @@ function PostItem({
                       <div
                         className={`tw-w-full tw-px-[25px] tw-flex tw-flex-col tw-items-center tw-gap-[10px] tw-min-h-[35px] tw-justify-center`}
                       >
+                        {eventContent}
                         <div
                           ref={textContainerRef}
                           className={`tw-w-full tw-flex tw-justify-center ${minimizedCaption

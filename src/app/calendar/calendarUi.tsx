@@ -61,12 +61,14 @@ export function Notice({ icon: Icon, children }: { icon: LucideIcon; children: R
   return <div className="ev-notice"><Icon aria-hidden="true" /><span>{children}</span></div>;
 }
 
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, onBack, children }: { title: string; onClose: () => void; onBack?: () => void; children: ReactNode }) {
   const heading = useId();
   const focus = useModalFocus<HTMLElement>(true, onClose);
   return <div className="ev-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section ref={focus} className="ev-dialog ev-surface" role="dialog" aria-modal="true" aria-labelledby={heading}>
-      <header className="ev-dialog-head"><h2 id={heading} className="ev-title">{title}</h2>
+      <header className="ev-dialog-head" data-has-back={Boolean(onBack)}><div className="ev-row">
+        {onBack && <IconButton label="Back" icon={ChevronLeft} onClick={onBack} />}
+        <h2 id={heading} className="ev-title">{title}</h2></div>
         <IconButton label="Close" icon={X} onClick={onClose} /></header>
       <div className="ev-dialog-content">{children}</div>
     </section>

@@ -614,6 +614,8 @@
   border-bottom: 1px solid var(--ev-line);
 }
 
+.cl-calendar .ev-dialog-head[data-has-back=true] { padding-inline-start: 8px; }
+
 .cl-calendar .ev-dialog-content {
   padding: 12px 15px;
   display: grid;
@@ -631,10 +633,10 @@
 
 .cl-calendar .ev-detail-layout {
   display: grid;
-  grid-template-columns: minmax(0,1fr) minmax(195px,28%);
+  grid-template-columns: minmax(0,1fr) minmax(230px,31%);
   gap: 12px;
   align-items: start;
-  max-width: 830px;
+  max-width: 920px;
   margin: auto;
 }
 
@@ -723,9 +725,13 @@
 
 .cl-calendar .ev-detail-nav .ev-button { color: var(--ev-ink); }
 .cl-calendar .ev-detail-body { padding-top: 12px; }
-.cl-calendar .ev-detail-layout { margin-inline: 0; }
 .cl-calendar .ev-detail-metadata { background: var(--ev-input); border-radius: 8px; padding: 9px 10px; }
 .cl-calendar .ev-detail-metadata .ev-info { padding: 3px 0; }
+.cl-calendar .ev-event-access { padding: 9px 10px 0; }
+.cl-calendar .ev-request-actions { justify-content: flex-end; }
+@media (max-width: 520px) {
+  .cl-calendar .ev-request-actions { flex-direction: column; align-items: stretch; }
+}
 .cl-calendar .ev-detail-card .ev-detail-actions .ev-primary { background: var(--ev-rose); color: var(--ev-surface); }
 .cl-calendar .ev-calendar-content { position: relative; min-width: 0; }
 .cl-calendar .ev-loading-track { position: absolute; inset: 0 0 auto; height: 3px; z-index: 1; overflow: hidden; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity 160ms ease; }
@@ -751,9 +757,9 @@
   margin-inline: auto;
 }
 
-.cl-calendar .ev-invite-history-row {
-  border-bottom: 1px solid var(--ev-line);
-  padding-bottom: 9px;
+.cl-calendar .ev-invite-history-row + .ev-invite-history-row {
+  border-top: 1px solid var(--ev-line);
+  padding-top: 9px;
 }
 
 .cl-calendar:not(.cl-calendar-mobile) .ev-overlay { left: var(--rail-w); }

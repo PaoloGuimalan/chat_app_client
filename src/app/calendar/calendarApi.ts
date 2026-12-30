@@ -45,6 +45,7 @@ export interface CalendarEvent {
   invite_id: string | null;
   can_join: boolean;
   can_request: boolean;
+  can_leave?: boolean;
   starts_at: string;
   ends_at: string;
   time_zone: string;
@@ -118,6 +119,7 @@ export interface EventMember {
   member_id: string;
   entity: IEntityRef;
   role_name: string;
+  can_remove?: boolean;
 }
 
 export interface EventActivity {
@@ -208,6 +210,9 @@ export const calendarApi = {
       ...options(signal), params: { search, page, page_size: 20 },
     });
     return data;
+  },
+  async removeMember(id: string, memberId: string) {
+    await firstPartyClient.delete(endpoint(eventResource(id) + "members/" + encodeURIComponent(memberId) + "/"), options());
   },
   async notifications(id: string, page: number, signal: AbortSignal) {
     const { data } = await firstPartyClient.get<Page<EventActivity> & { activity_revision: number }>(

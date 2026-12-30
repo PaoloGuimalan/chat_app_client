@@ -107,6 +107,15 @@ export function Instruction({ nav }: { nav: ReturnType<typeof useMapDirections> 
   </div>;
 }
 
+export function MapDetailsPanel({ panelRef, label, className = "", children }: {
+  panelRef: React.Ref<HTMLElement>; label: string; className?: string; children: ReactNode;
+}) {
+  return <section className={`mf-details mf-surface ${className}`} ref={panelRef} aria-label={label}>
+    <div className="mf-sheet-handle" aria-hidden="true" />
+    {children}
+  </section>;
+}
+
 export function RoutePanel({ nav, panelRef, mode, driving, avoid, locationEnabled, hasLocation, locationError,
   onOptions, optionsOpen, onClose, onEnableLocation, onTransport, onOverview, onDirections, onStart, onEnd,
   itemDetails, placeMetadata, placeDetails, itemIcon, onSavePlace, savePlaceLabel, hideDestinationActions, bookmarkHeading,
@@ -126,9 +135,7 @@ export function RoutePanel({ nav, panelRef, mode, driving, avoid, locationEnable
   if (!displayedPlace) return null;
   const heading = !preview && !trip ? bookmarkHeading : undefined;
   const remaining = trip && path ? Math.max(0, 1 - (progress?.traveled ?? 0) / Math.max(1, path.total)) : 1;
-  return <section className="mf-details mf-surface" ref={panelRef}
-    aria-label={trip ? "Navigation" : preview ? "Directions" : "Destination"}>
-    <div className="mf-sheet-handle" aria-hidden="true" />
+  return <MapDetailsPanel panelRef={panelRef} label={trip ? "Navigation" : preview ? "Directions" : "Destination"}>
     <header>
       {!preview && !trip && itemIcon && <span className="mf-choice-icon">{itemIcon}</span>}
       <div><h2>{heading?.name ?? displayedPlace.name}</h2><small>{trip ? transports[mode].label
@@ -172,5 +179,5 @@ export function RoutePanel({ nav, panelRef, mode, driving, avoid, locationEnable
       </div>}
       {placeDetails}
     </>}
-  </section>;
+  </MapDetailsPanel>;
 }

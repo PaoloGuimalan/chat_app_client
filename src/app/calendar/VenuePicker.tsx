@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Bookmark, MapPin, Search } from "lucide-react";
+import { Bookmark, MapPin, Search } from "lucide-react";
 import { getItems, getItemSources } from "@/app/tabs/mapfeed/mapItems";
 import { searchPlaces } from "@/app/tabs/mapfeed/mapNavigation";
 import type { VenueChoice } from "./calendarApi";
@@ -13,8 +13,7 @@ export function VenuePicker({ account, selected, onSelect, onClose }: {
 }) {
   const [mode, setMode] = useState<Mode>("venue");
   const titles: Record<Mode, string> = { venue: "Choose a venue", search: "Search Places", saved: "Saved Map Items", pin: "Pin on map" };
-  return <Dialog title={titles[mode]} onClose={onClose}>
-    {mode !== "venue" && <div><Button look="quiet" icon={ArrowLeft} onClick={() => setMode("venue")}>Venue options</Button></div>}
+  return <Dialog title={titles[mode]} onClose={onClose} onBack={mode === "venue" ? undefined : () => setMode("venue")}>
     {mode === "venue" && <>
       <Row title="Search Places" detail="Find an establishment, landmark, or address." mark={<Glyph icon={Search} />} onClick={() => setMode("search")} />
       <Row title="Use a saved Map Item" detail="Select a Place or pin you already saved." mark={<Glyph icon={Bookmark} />} onClick={() => setMode("saved")} />

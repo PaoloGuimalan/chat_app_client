@@ -5410,6 +5410,19 @@ input:checked + .slider:before {
   text-decoration: underline;
 }
 
+.cl-notification-event-avatar {
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-sm);
+  background: #fdeaf1;
+  color: #ad2353;
+}
+
+[data-theme=dark] .cl-notification-event-avatar {
+  background: #402635;
+  color: #ff9bb7;
+}
+
 .cl-post-message-open:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: -3px;

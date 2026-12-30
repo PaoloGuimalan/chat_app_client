@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { FaMapLocationDot } from "react-icons/fa6";
 import { GiPalmTree } from "react-icons/gi";
 import { RiVerifiedBadgeFill } from "react-icons/ri";
@@ -62,23 +62,27 @@ export function PlaceGlyph({ type = "unknown", size = 21, icon }: { type?: Place
   return <Glyph size={size} aria-hidden="true" />;
 }
 
+type MetadataField = { label: string; value: ReactNode };
+
+export function MapDetailsMetadata({ summary, fields, footer }: {
+  summary?: MetadataField; fields: readonly [MetadataField, MetadataField]; footer?: MetadataField;
+}) {
+  return <dl className="mf-place-metadata" data-summary={Boolean(summary)} data-footer={Boolean(footer)}>
+    {summary && <div className="mf-metadata-summary"><dt>{summary.label}</dt><dd>{summary.value}</dd></div>}
+    {fields.map(({ label, value }) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    {footer && <div className="mf-metadata-footer"><dt>{footer.label}</dt><dd>{footer.value}</dd></div>}
+  </dl>;
+}
+
 export function PlaceMetadata({ place, includeAddress }: { place: Place; includeAddress?: boolean }) {
   const type = place.type ?? "unknown";
   const address = includeAddress ? place.address.trim() : "";
-  return <dl className="mf-place-metadata" data-address={Boolean(address)}>
-    {address && <div className="mf-place-address"><dt>Address</dt><dd>{address}</dd></div>}
-    <div className="mf-place-type">
-      <dt>Place type</dt>
-      <dd>{Object.prototype.hasOwnProperty.call(placeTypeLabels, type) ? placeTypeLabels[type] : placeTypeLabels.unknown}</dd>
-    </div>
-    <div>
-      <dt>Verification</dt>
-      <dd className="mf-place-verification" data-verified={place.is_verified === true}>
-        <RiVerifiedBadgeFill size={16} aria-hidden="true" />
-        {place.is_verified ? "Verified" : "Unverified"}
-      </dd>
-    </div>
-  </dl>;
+  return <MapDetailsMetadata summary={address ? { label: "Address", value: address } : undefined} fields={[
+    { label: "Place type", value: Object.prototype.hasOwnProperty.call(placeTypeLabels, type) ? placeTypeLabels[type] : placeTypeLabels.unknown },
+    { label: "Verification", value: <span className="mf-place-verification" data-verified={place.is_verified === true}>
+      <RiVerifiedBadgeFill size={16} aria-hidden="true" />{place.is_verified ? "Verified" : "Unverified"}
+    </span> },
+  ]} />;
 }
 
 function ConnectionAvatar({ person }: { person: ItemSource }) {

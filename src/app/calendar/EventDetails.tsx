@@ -109,9 +109,9 @@ function InviteHistory({ event, kind, attempt, activeAction, onDecide, requestId
       return <div className="ev-row ev-invite-history-row" key={item.id}>
         <EventAvatar name={name} profile={item.target_entity?.details?.profile} />
         <div className="ev-spacer"><strong>{name}</strong><p className="ev-muted">{dateSent(item.created_at)}</p></div>
-        {kind === "request" ? <div className="ev-actions">
-          <Button look="quiet" disabled={Boolean(activeAction)} onClick={() => onDecide(item.id, "declined")}>Decline</Button>
+        {kind === "request" ? <div className="ev-actions ev-request-actions">
           <Button icon={Check} look="soft" disabled={Boolean(activeAction)} onClick={() => onDecide(item.id, "accepted")}>{active ? "Saving…" : "Approve"}</Button>
+          <Button look="quiet" disabled={Boolean(activeAction)} onClick={() => onDecide(item.id, "declined")}>Decline</Button>
         </div> : <span className={"ev-chip ev-capitalize " + (item.status === "accepted" ? "ev-green" : item.status === "declined" ? "ev-rose" : "ev-gold")}>
           {item.status.replace(/_/g, " ")}
         </span>}
@@ -141,6 +141,7 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
   const [counts, setCounts] = useState<{ pending: number; invites: number }>();
   const completed = event.status === "ended" || event.status === "canceled";
   const manager = event.can_manage;
+  const canLeave = event.can_leave ?? (event.joined && !manager);
   const management = manager && !completed && event.access !== "only_me";
   const canOpenMembers = event.access !== "only_me" && (event.joined || manager);
   const allowed = event.access === "public" || event.joined || manager;
@@ -203,8 +204,7 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
     <Button disabled={Boolean(working)} onClick={() => answer(event.invite_id!, "declined")}>Decline</Button>
   </> : event.attendance === "request_pending" && event.invite_id ?
     <Button disabled={Boolean(working)} onClick={() => answer(event.invite_id!, "revoked")}>Withdraw request</Button>
-    : event.joined ? <Button disabled={Boolean(working)} onClick={() => attendance("leave")}>Leave event</Button>
-      : event.can_request ? <Button icon={Plus} look="primary" disabled={Boolean(working)} onClick={() => attendance("request")}>Request to join</Button>
+    : event.can_request ? <Button icon={Plus} look="primary" disabled={Boolean(working)} onClick={() => attendance("request")}>Request to join</Button>
         : event.can_join && <Button icon={Plus} look="primary" disabled={Boolean(working)} onClick={() => attendance("join")}>Join event</Button>);
 
   const accessBlock = management || (!completed && !manager && (event.access !== "only_me" &&
@@ -254,6 +254,9 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
             <EventAvatar name={event.host.name} profile={event.host.profile} host={event.host.type === "community"} />
             <div><strong>{event.host.name}</strong><p className="ev-muted">Hosted by · {hostLabel(event.host.type)}</p></div>
           </div>
+          <div className="ev-event-access">
+            <Info icon={Lock} title="Event access" detail={event.access === "only_me" ? "Only me" : event.access === "private" ? "Private" : "Public"} />
+          </div>
         </div>
         <div className="ev-detail-metadata ev-stack">
           <Info icon={Clock} title={eventDate(event.starts_at, viewerZone)}
@@ -268,7 +271,10 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
         {event.description && <section className="ev-detail-metadata"><h2 className="ev-subtitle">Description</h2>
           <p className="ev-description">{event.description}</p>
         </section>}
-        {primaryActions && <div className="ev-actions ev-detail-actions">{primaryActions}</div>}
+        {(primaryActions || canLeave) && <div className="ev-actions ev-detail-actions">
+          {primaryActions}
+          {canLeave && <Button disabled={Boolean(working)} onClick={() => attendance("leave")}>Leave event</Button>}
+        </div>}
         {error && !panel && <p className="ev-feedback" role="alert">{error}</p>}
       </section>
       <aside className="ev-stack">

@@ -119,7 +119,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     }
     return markers;
   }, [viewportItems.eventPins, linkedPin, eventPinId, eventDestination]);
-  const selectedEventPin = eventPinId ? eventPins.get(eventPinId) : undefined;
+  const selectedEventPin = eventPinId && (!searchOpen || !mobile) ? eventPins.get(eventPinId) : undefined;
   const selectedItem = isMapItem(displayedPlace) ? displayedPlace : undefined;
   const focusedPlace = selectedItem?.place ?? (displayedPlace?.place_id ? displayedPlace : null);
   const focusedPlaceId = focusedPlace?.place_id;
@@ -675,7 +675,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     const observer = new ResizeObserver(() => {
       if (root.current) {
         const visiblePanel = (mobile ? savePanel.current : null) ?? panel.current;
-        const reserved = selectedEventPin && !mobile ? 0 : visiblePanel?.offsetHeight ?? 0;
+        const reserved = visiblePanel?.offsetHeight ?? 0;
         root.current.style.setProperty("--mf-panel", reserved + "px");
       }
       updateOverlays();

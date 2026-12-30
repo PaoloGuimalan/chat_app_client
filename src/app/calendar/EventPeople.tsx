@@ -2,8 +2,8 @@ import { useCallback, useState } from "react";
 import { Avatar, Btn, Card, Icon } from "@/reusables/design";
 import type { IEntityRef } from "@/reusables/vars/interfaces";
 import { timeSince } from "@/reusables/hooks/reusable";
-import { calendarApi } from "./calendarApi";
-import { EventAvatar, PickerFeedback, SearchField } from "./calendarUi";
+import { calendarApi, eventError, type EventMember } from "./calendarApi";
+import { Button, Dialog, EventAvatar, PickerFeedback, SearchField } from "./calendarUi";
 import { usePickerPage } from "./usePickerPage";
 import "@/styles/community-notifications.css";
 
@@ -14,9 +14,26 @@ function entityName(entity: IEntityRef | null) {
 
 export function EventMembers({ eventId }: { eventId: string }) {
   const [query, setQuery] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [selected, setSelected] = useState<EventMember | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState("");
   const load = useCallback((search: string, page: number, signal: AbortSignal) =>
     calendarApi.members(eventId, search, page, signal), [eventId]);
-  const list = usePickerPage(load, query.trim());
+  const list = usePickerPage(load, query.trim(), true, revision);
+  async function remove(member: EventMember) {
+    setRemoving(true);
+    setError("");
+    try {
+      await calendarApi.removeMember(eventId, member.member_id);
+      setSelected(null);
+      setRevision((value) => value + 1);
+    } catch (failure) {
+      setError(eventError(failure, "Couldn't remove this member."));
+    } finally {
+      setRemoving(false);
+    }
+  }
   return <section className="ev-surface ev-pad ev-stack ev-invite-view" aria-label="Members">
     <h2 className="ev-title">Members</h2>
     <SearchField label="Search members" value={query} onChange={setQuery} />
@@ -25,10 +42,19 @@ export function EventMembers({ eventId }: { eventId: string }) {
       return <div className="ev-row ev-invite-history-row" key={member.member_id}>
         <EventAvatar name={name} profile={member.entity.details?.profile} />
         <div className="ev-spacer"><strong>{name}</strong><p className="ev-muted">{member.role_name}</p></div>
+        {member.can_remove && <Button look="quiet" onClick={() => { setError(""); setSelected(member); }}>Remove</Button>}
       </div>;
     })}
     {!list.loading && !list.error && !list.results.length && <p className="ev-muted">No members found.</p>}
     <PickerFeedback {...list} />
+    {selected && <Dialog title="Remove member" onClose={() => { if (!removing) setSelected(null); }}>
+      <p>Remove {entityName(selected.entity)} from this event?</p>
+      {error && <p className="ev-feedback" role="alert">{error}</p>}
+      <div className="ev-actions ev-end">
+        <Button disabled={removing} onClick={() => setSelected(null)}>Cancel</Button>
+        <Button look="danger" disabled={removing} onClick={() => void remove(selected)}>{removing ? "Removing…" : "Remove"}</Button>
+      </div>
+    </Dialog>}
   </section>;
 }
 

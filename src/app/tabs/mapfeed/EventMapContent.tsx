@@ -2,7 +2,10 @@ import { Link } from "react-router-dom";
 import { Avatar, Icon } from "@/reusables/design";
 import { eventHref } from "@/app/calendar/calendarApi";
 import { eventMapHref } from "@/app/calendar/EventAnnouncement";
+import { eventDate, eventRange } from "@/app/calendar/calendarDates";
+import { MapDetailsMetadata } from "./MapPlaces";
 import type { EventMapPin } from "./mapItems";
+import { MapDetailsPanel } from "./MapFeedWidgets";
 import "@/app/calendar/eventAnnouncement.css";
 
 export function EventPin({ pin, selected, onClick }: { pin: EventMapPin; selected?: boolean; onClick: () => void }) {
@@ -22,13 +25,18 @@ export function EventPlacePanel({ pin, onClose, onPlace, onDirections, panelRef 
   const first = pin.events[0];
   if (!first) return null;
   const multiple = pin.events.length > 1;
+  const venue = first.venue?.label || first.venue?.address;
+  const live = !multiple && first.status === "live";
+  const attendance = first.joined ? "Joined" : first.attendance === "request_pending" ? "Request pending" :
+    first.attendance === "invited" ? "Invited" : "Not joined";
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const hasSchedule = Number.isFinite(Date.parse(first.starts_at)) && Number.isFinite(Date.parse(first.ends_at));
   const startLabel = (value: string) => new Date(value).toLocaleString(undefined, {
     weekday: "short", hour: "numeric", minute: "2-digit",
   });
-  return <section ref={panelRef} className="mf-details mf-event-panel mf-surface" aria-label={multiple ? "Events at this Place" : first.title}>
-    <div className="mf-sheet-handle" aria-hidden="true" />
+  return <MapDetailsPanel panelRef={panelRef} className="mf-event-panel" label={multiple ? "Events at this Place" : first.title}>
     <header><span className="mf-choice-icon mf-event-detail-icon"><Icon n="event" s={20} /></span><div><h2>{multiple ? "Events at this Place" : first.title}</h2>
-      <small>{first.venue?.label || first.venue?.address}</small></div>
+      {(venue || live) && <small>{[venue, live && "In progress"].filter(Boolean).join(" · ")}</small>}</div>
       <button type="button" className="mf-mini" onClick={onClose} aria-label="Close events"><Icon n="close" s={18} /></button>
     </header>
     {multiple ? <div className="mf-event-panel-list">
@@ -38,15 +46,18 @@ export function EventPlacePanel({ pin, onClose, onPlace, onDirections, panelRef 
           <small>{event.status === "live" ? "In progress" : startLabel(event.starts_at)} · {event.host.name}</small></span>
         <Icon n="chevron_right" s={17} />
       </Link>)}
-    </div> : <div className="mf-event-status">
-      <Icon n={first.status === "live" ? "play_arrow" : "schedule"} s={16} />
-      <span>{first.status === "live" ? "In progress" : startLabel(first.starts_at)}<small>{first.host.name}</small></span>
-    </div>}
+    </div> : <MapDetailsMetadata summary={first.host.name ? { label: "Hosted by", value: first.host.name } : undefined}
+      footer={{ label: "Attendance", value: attendance }} fields={[
+      { label: "When", value: hasSchedule
+        ? <time dateTime={first.starts_at}>{eventDate(first.starts_at, zone)}<br />{eventRange(first.starts_at, first.ends_at, zone)}</time>
+        : "Time unavailable" },
+      { label: "Event access", value: first.access === "only_me" ? "Only me" : first.access === "private" ? "Private" : "Public" },
+    ]} />}
     <div className="mf-item-actions">
       {onDirections && <button type="button" className="cl-event-link cl-event-link--primary" onClick={onDirections}>Directions</button>}
       {!multiple && <Link className={"cl-event-link" + (!onDirections ? " cl-event-link--primary" : "")} to={eventHref(first.id, first.occurrence_id)}
         state={{ calendarReturn: eventMapHref(first.id, first.occurrence_id) }}>View event</Link>}
       {onPlace && <button type="button" className="cl-event-link" onClick={onPlace}>View Place</button>}
     </div>
-  </section>;
+  </MapDetailsPanel>;
 }

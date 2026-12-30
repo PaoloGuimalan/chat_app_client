@@ -63,6 +63,7 @@ function NotificationRow({
   // the sender's @handle ("@maria reacted ..."), so strip it when we can
   // show the real display name instead - graceful fallback otherwise.
   const senderName = n.fromUser?.display_name || n.content.headline;
+  const isEvent = n.type.startsWith("event_") || n.redirects?.some((redirect) => redirect.type === "event");
   let details = n.content.details || "";
   if (n.fromUser?.handle) {
     details = details.replace(
@@ -132,7 +133,9 @@ function NotificationRow({
       }}
     >
       <div style={{ position: "relative", flex: "none" }}>
-        <Avatar
+        {isEvent ? <span className="cl-notification-event-avatar" style={{ width: isDetail ? 44 : 38, height: isDetail ? 44 : 38 }} aria-hidden="true">
+          <Icon n="calendar_month" s={22} />
+        </span> : <Avatar
           id={n.fromUser?.entity_id || n.fromUserID}
           // Presence on the COMPACT row only. The detail row draws the
           // notification's type badge at right:-3/bottom:-3 just below, which
@@ -154,8 +157,8 @@ function NotificationRow({
           // with the initials "CM".
           kind={n.fromUser?.type}
           size={isDetail ? 44 : 38}
-        />
-        {isDetail && (
+        />}
+        {isDetail && !isEvent && (
           <span
             style={{
               position: "absolute",
