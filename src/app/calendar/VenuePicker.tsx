@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { Bookmark, MapPin, Search } from "lucide-react";
+import { placeSearchGroups, PlaceSearchIcon } from "@/app/tabs/mapfeed/MapPlaces";
 import { getItems, getItemSources } from "@/app/tabs/mapfeed/mapItems";
 import { searchPlaces } from "@/app/tabs/mapfeed/mapNavigation";
 import type { VenueChoice } from "./calendarApi";
@@ -38,12 +39,15 @@ function PlaceResults({ onSelect }: { onSelect: (venue: VenueChoice) => void }) 
   return <>
     <SearchField label="Search places" value={query} onChange={setQuery} placeholder="Search for a place" />
     <div className="ev-pick-results">
-      {places.map((place) => <Row
-        key={place.place_id || place.place_token} title={place.name} detail={place.address} mark={<Glyph icon={MapPin} />}
-        onClick={() => onSelect({
-          name: place.name, detail: place.address, latitude: place.latitude, longitude: place.longitude,
-          input: place.place_id ? { place_id: place.place_id } : { place_token: place.place_token },
-        })} />)}
+      {placeSearchGroups(places).map(({ label, results }) => <section key={label}>
+        <h3 className="ev-muted ev-result-heading">{label}</h3>
+        {results.map((place) => <Row key={place.place_id || place.place_token} title={place.name}
+          detail={place.address !== place.name ? place.address : undefined} mark={<PlaceSearchIcon place={place} />}
+          onClick={() => onSelect({
+            name: place.name, detail: place.address, latitude: place.latitude, longitude: place.longitude,
+            input: place.place_id ? { place_id: place.place_id } : { place_token: place.place_token },
+          })} />)}
+      </section>)}
       {!matches.loading && !matches.error && !places.length && <p className="ev-muted">
         {query.trim().length >= 2 ? "No places found." : "Enter a place name or address."}
       </p>}

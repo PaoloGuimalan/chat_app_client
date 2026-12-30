@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { Building, Check, Globe, Link2, Lock, MapPin, MessageCircle, Repeat2, User, Users, Video, X } from "lucide-react";
 import { GetMyRealmsRequest } from "@/reusables/hooks/requests";
 import { generateUUID } from "@/reusables/hooks/reusable";
 import { calendarApi, eventError, hostLabel, venueChoice } from "./calendarApi";
 import type { CalendarEvent, ConferenceMode, EditableEvent, EventAccess, EventInput, HostOption, MeetingFormat, Page, RepeatFrequency, VenueChoice } from "./calendarApi";
-import { dateParts, dateValue } from "./calendarDates";
+import { dateParts, dateValue, eventScheduleError } from "./calendarDates";
 import { Button, Dialog, EventAvatar, Filters, Glyph, Header, Notice, Picker, PickerFeedback, Row, SearchField } from "./calendarUi";
 import type { CalendarIdentity } from "./CalendarScreen";
 import { VenuePicker } from "./VenuePicker";
@@ -147,6 +147,7 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
   const [venueZone, setVenueZone] = useState<{ venue: VenueChoice; zone: string | null }>();
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  const scheduleErrorId = useId();
   const set = <Key extends keyof Draft>(field: Key, value: Draft[Key]) =>
     setDraft((prev) => ({ ...prev, [field]: value }));
   const eventZone = event?.time_zone ?? zone;
@@ -157,9 +158,15 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
   const fieldsDisabled = working || (event ? !event.can_manage : false);
   const changedVenue = venue !== initial.venue;
   const knownVenueZone = venueZone?.venue === venue ? venueZone?.zone : undefined;
-  const formZone = venueBased && knownVenueZone ? knownVenueZone : eventZone;
+  const needsVenueZone = venueBased && (!event || changedVenue || initial.format === "online");
+  const checkingZone = needsVenueZone && knownVenueZone === undefined;
+  const formZone = needsVenueZone ? knownVenueZone ?? null : eventZone;
+  const start = `${draft.startDate}T${draft.startTime}:00`;
+  const end = `${draft.endDate}T${draft.endTime}:00`;
+  const scheduleError = useMemo(() => eventScheduleError(start, end, formZone), [start, end, formZone]);
+  const scheduleComplete = draft.startDate && draft.startTime && draft.endDate && draft.endTime;
   useEffect(() => {
-    if (!venue || !venueBased || (!changedVenue && event && initial.format !== "online")) return;
+    if (!venue || !needsVenueZone) return;
     const request = new AbortController();
     void calendarApi.venueZone(eventZone, venue, request.signal).then((timeZone) => {
       if (!request.signal.aborted) setVenueZone({ venue, zone: timeZone });
@@ -167,7 +174,7 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
       if (!request.signal.aborted) setVenueZone({ venue, zone: null });
     });
     return () => request.abort();
-  }, [venue, venueBased, changedVenue, event, eventZone, initial.format]);
+  }, [venue, needsVenueZone, eventZone]);
 
   function chooseHost(host: HostOption) {
     setDraft((prev) => ({
@@ -189,19 +196,10 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
     set("weekdays", draft.weekdays.includes(index) ? draft.weekdays.filter((day) => day !== index) : [...draft.weekdays, index].sort());
   }
 
-  function changeStartDate(startDate: string) {
-    setDraft((previous) => ({
-      ...previous, startDate, endDate: previous.endDate < startDate ? startDate : previous.endDate,
-    }));
-  }
-
   async function save(submission: FormEvent) {
     submission.preventDefault();
-    if (fieldsDisabled) return;
-    const start = draft.startDate + "T" + draft.startTime + ":00";
-    const end = draft.endDate + "T" + draft.endTime + ":00";
+    if (fieldsDisabled || checkingZone || scheduleError || !scheduleComplete) return;
     if (!draft.title.trim()) { setError("Enter an event name."); return; }
-    if (end <= start) { setError("The event must end after it starts."); return; }
     if (draft.repeat === "weekly" && !draft.weekdays.length) { setError("Choose at least one weekday."); return; }
     if (!onlyOccurrence && draft.access !== "only_me" && draft.meeting === "attach" && !draft.room) {
       setError("Choose a conference."); return;
@@ -283,15 +281,16 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
           </section>
           <section className="ev-surface ev-form-section">
             <h2>When</h2>
-            <div className="ev-fields">
-              <TextField label="Start date" value={draft.startDate} onChange={changeStartDate} type="date" required />
+            <div className="ev-fields" role="group" aria-label="Event dates and times" aria-describedby={scheduleError && scheduleComplete ? scheduleErrorId : undefined}>
+              <TextField label="Start date" value={draft.startDate} onChange={(value) => set("startDate", value)} type="date" required />
               <TextField label="Start time" value={draft.startTime} onChange={(value) => set("startTime", value)} type="time" required />
               <TextField label="End date" value={draft.endDate} onChange={(value) => set("endDate", value)} type="date" required />
               <TextField label="End time" value={draft.endTime} onChange={(value) => set("endTime", value)} type="time" required />
             </div>
-            {venueBased && changedVenue && knownVenueZone === undefined ? <Notice icon={Globe}>Checking the venue’s time zone…</Notice>
-              : venueBased && changedVenue && knownVenueZone === null ? <Notice icon={Globe}>Times follow the venue’s local time where available.</Notice>
-              : formZone !== zone ? <Notice icon={Globe}>Times are in {formZone.replace(/_/g, " ")} time.</Notice> : null}
+            {scheduleError && scheduleComplete && <div className="ev-feedback" id={scheduleErrorId} role="alert">{scheduleError}</div>}
+            {checkingZone ? <Notice icon={Globe}>Checking the venue’s time zone…</Notice>
+              : needsVenueZone && formZone === null ? <Notice icon={Globe}>Times follow the venue’s local time where available.</Notice>
+              : formZone && formZone !== zone ? <Notice icon={Globe}>Times are in {formZone.replace(/_/g, " ")} time.</Notice> : null}
             {!onlyOccurrence && <Picker label="Repeat" value={repeatSummary} icon={Repeat2} onClick={() => setPanel("repeat")} />}
           </section>
           <section className="ev-surface ev-form-section">
@@ -328,7 +327,7 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
         {error && <div className="ev-feedback" role="alert">{error}</div>}
         <div className="ev-form-footer">
           {!mobile && <Button look="quiet" onClick={onClose} disabled={working}>Cancel</Button>}
-          <Button type="submit" look="primary" disabled={fieldsDisabled || (venueBased && changedVenue && knownVenueZone === undefined)}>{working ? "Saving…" : event ? "Save changes" : "Create event"}</Button>
+          <Button type="submit" look="primary" disabled={fieldsDisabled || checkingZone || Boolean(scheduleError) || !scheduleComplete}>{working ? "Saving…" : event ? "Save changes" : "Create event"}</Button>
         </div>
       </form>
     </div>

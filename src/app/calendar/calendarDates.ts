@@ -1,12 +1,18 @@
 export const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-export function dateParts(instant: Date | string, zone: string) {
-  const values = new Intl.DateTimeFormat("en-CA", {
-    timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-  }).formatToParts(new Date(instant));
+const dateTimeFormatter = (timeZone: string) => new Intl.DateTimeFormat("en-CA", {
+  timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
+function formattedParts(instant: Date, formatter: Intl.DateTimeFormat) {
+  const values = formatter.formatToParts(instant);
   const part = (type: Intl.DateTimeFormatPartTypes) => values.find((value) => value.type === type)?.value ?? "";
   return { day: part("year") + "-" + part("month") + "-" + part("day"), time: part("hour") + ":" + part("minute") };
+}
+
+export function dateParts(instant: Date | string, zone: string) {
+  return formattedParts(new Date(instant), dateTimeFormatter(zone));
 }
 
 export function dateValue(day: string) {
@@ -55,6 +61,36 @@ export function calendarMidnight(date: Date, zone: string) {
     instant += delta;
   }
   return new Date(instant).toISOString();
+}
+
+const oneDay = 86_400_000;
+
+function eventInstant(local: number, formatter: Intl.DateTimeFormat) {
+  // Try the offsets on both sides of a clock change. Use the earlier
+  // instant for repeated times, matching Django's treatment of local input.
+  const toLocal = (instant: number) => {
+    const parts = formattedParts(new Date(instant), formatter);
+    return Date.parse(`${parts.day}T${parts.time}:00Z`);
+  };
+  const offsets = new Set([local - oneDay, local, local + oneDay].map((sample) => toLocal(sample) - sample));
+  const matches = [...offsets].map((offset) => local - offset).filter((candidate) => toLocal(candidate) === local);
+  return matches.length ? Math.min(...matches) : null;
+}
+
+export function eventScheduleError(start: string, end: string, zone: string | null) {
+  const startLocal = Date.parse(start + "Z");
+  const endLocal = Date.parse(end + "Z");
+  if (!Number.isFinite(startLocal) || !Number.isFinite(endLocal)) return "Enter a start and end date and time.";
+  if (endLocal <= startLocal) return "Choose an end date and time after the start.";
+  if (!zone) return null;
+  const formatter = dateTimeFormatter(zone);
+  const startInstant = eventInstant(startLocal, formatter);
+  if (startInstant === null) return "Choose a start time outside the daylight-saving gap.";
+  const endInstant = eventInstant(endLocal, formatter);
+  if (endInstant === null) return "Choose an end time outside the daylight-saving gap.";
+  if (endInstant <= startInstant) return "Choose an end date and time after the start.";
+  if (endInstant - startInstant > 366 * oneDay) return "An event can last up to 366 days.";
+  return null;
 }
 
 export function eventDate(instant: string, zone: string) {

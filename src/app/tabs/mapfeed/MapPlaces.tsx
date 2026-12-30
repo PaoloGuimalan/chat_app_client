@@ -10,6 +10,7 @@ import type { IconType } from "react-icons";
 import { Avatar, Btn, Icon } from "@/reusables/design";
 import { getPlaceBookmarks, type ItemIcon, type ItemSource } from "./mapItems";
 import type { Place, PlaceType } from "./mapNavigation";
+import "./mapItems.css";
 
 export const placeMarkerKey = (place: Place) => `place:${place.place_id}`;
 
@@ -60,6 +61,24 @@ export function PlaceGlyph({ type = "unknown", size = 21, icon }: { type?: Place
   if (icon) return <PinArt icon={icon} size={size} />;
   const Glyph = Object.prototype.hasOwnProperty.call(placeGlyphs, type) ? placeGlyphs[type] : placeGlyphs.unknown;
   return <Glyph size={size} aria-hidden="true" />;
+}
+
+export function placeSearchGroups(places: Place[]) {
+  const suggested = places.filter((place) => place.place_id);
+  return [
+    { label: "Suggested places", results: suggested },
+    { label: suggested.length ? "More places" : "Places", results: places.filter((place) => !place.place_id) },
+  ].filter(({ results }) => results.length > 0);
+}
+
+export function PlaceSearchIcon({ place }: { place: Place }) {
+  const suggested = Boolean(place.place_id);
+  return <span className={suggested ? "mf-choice-icon mf-place-search-icon" : "mf-choice-icon"}>
+    {suggested || (place.type && place.type !== "unknown")
+      ? <PlaceGlyph type={place.type} icon={place.personal_bookmark_icon} size={18} />
+      : <Icon n="location_on" s={18} />}
+    {suggested && <PlaceBadge verified={place.is_verified} />}
+  </span>;
 }
 
 type MetadataField = { label: string; value: ReactNode };

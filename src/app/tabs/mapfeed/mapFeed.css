@@ -188,16 +188,6 @@
 .mf-choice[aria-pressed=true], .mf-choice:hover { background: var(--brand-soft); }
 .mf-choice-copy { min-width: 0; flex: 1; }
 .mf-choice-copy small { margin-top: 3px; overflow-wrap: anywhere; }
-.mf-choice-icon {
-  width: 32px;
-  height: 32px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  background: var(--brand-soft);
-  color: var(--brand);
-  border-radius: var(--r-xs);
-}
 .mf-place-skeleton i { display: block; border-radius: 4px; background: var(--skeleton); }
 .mf-place-skeleton > i { width: 32px; height: 32px; flex: none; border-radius: var(--r-xs); }
 .mf-place-skeleton span { flex: 1; }

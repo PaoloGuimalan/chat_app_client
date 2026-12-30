@@ -18,11 +18,10 @@ import { useMapFeedAppearance } from "./useMapFeedAppearance";
 import { Choice, MapControl, MapLocationOverlays, RoutePanel, Instruction } from "./MapFeedWidgets";
 import { ItemDetails, ItemPin, MapItemsPanel, SavePlacePanel, SourceAvatar, SourceName } from "./MapItemsWidgets";
 import { getPlaceDetails, isMapItem, useViewportItems, type MapItem, type EventMapPin } from "./mapItems";
-import { placeMarkerKey, PinArt, PlaceBadge, PlaceBookmarkBadge, PlaceBookmarkDetails, PlaceGlyph, PlaceMetadata, PlacePin } from "./MapPlaces";
+import { placeMarkerKey, placeSearchGroups, PinArt, PlaceBookmarkBadge, PlaceBookmarkDetails, PlaceGlyph, PlaceMetadata, PlacePin, PlaceSearchIcon } from "./MapPlaces";
 import { EventPin, EventPlacePanel } from "./EventMapContent";
 import { calendarApi, useCalendarAvailability } from "@/app/calendar/calendarApi";
 import "./mapFeed.css";
-import "./mapItems.css";
 
 const initialPoint: Point = [120.9842, 14.5995];
 const pinHeadLift = 23;
@@ -31,6 +30,10 @@ const focusIcons = { free: "location_searching", follow: "my_location", auto: "c
 const focusNext: Record<Focus, Focus> = { auto: "free", free: "follow", follow: "auto" };
 const duration = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450;
 const compactLandscape = () => window.matchMedia("(orientation: landscape) and (max-height: 519px)").matches;
+type VenuePoint = Pick<Place, "latitude" | "longitude" | "place_id">;
+const venuePoint = (venue: VenuePoint) => `${venue.latitude.toFixed(6)},${venue.longitude.toFixed(6)}`;
+const sameVenue = (first: VenuePoint, second: VenuePoint) =>
+  Boolean(first.place_id && first.place_id === second.place_id) || venuePoint(first) === venuePoint(second);
 interface Menu {
   kind: "mode" | "transport" | "options" | "pin" | "info";
   anchor?: HTMLElement;
@@ -71,6 +74,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   const [avoid, setAvoid] = useState<Avoid[]>([]);
   const [eventPinId, setEventPinId] = useState<string | null>(null);
   const [linkedPin, setLinkedPin] = useState<EventMapPin | null>(null);
+  const [selectedVenue, setSelectedVenue] = useState<Place | null>(null);
   const [eventParams] = useSearchParams();
   const { availability: calendarAvailability } = useCalendarAvailability();
   const linkedEventId = eventParams.get("event");
@@ -112,13 +116,19 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   const viewportItems = useViewportItems(styleRevision ? map.current : null, scopeHandle,
     `${itemRevision}:${trip?.place.place_id ?? ""}`, calendarAvailability === "enabled");
   const eventDestination = displayedPlace?.event_destination;
-  const eventPins = useMemo(() => {
+  const explicitVenue = displayedPlace && selectedVenue && sameVenue(displayedPlace, selectedVenue) ? displayedPlace : null;
+  const venueEvents = useMemo(() => {
     const markers = new Map(viewportItems.eventPins.map((pin) => [pin.id, pin]));
     if (linkedPin && (eventPinId === linkedPin.id || eventDestination?.pin_id === linkedPin.id) && !markers.has(linkedPin.id)) {
       markers.set(linkedPin.id, linkedPin);
     }
     return markers;
   }, [viewportItems.eventPins, linkedPin, eventPinId, eventDestination]);
+  const eventPins = useMemo(() => explicitVenue ? new Map(Array.from(venueEvents).filter(([id, pin]) =>
+    id === eventDestination?.pin_id || !sameVenue(pin, explicitVenue))) : venueEvents, [venueEvents, explicitVenue, eventDestination]);
+  const eventVenueIds = useMemo(() => new Set(Array.from(venueEvents.values(), (pin) => pin.place_id)), [venueEvents]);
+  const eventVenuePoints = useMemo(() => new Set(Array.from(venueEvents.values(), venuePoint)), [venueEvents]);
+  const coveredByEvent = (place: Place) => Boolean(place.place_id && eventVenueIds.has(place.place_id)) || eventVenuePoints.has(venuePoint(place));
   const selectedEventPin = eventPinId && (!searchOpen || !mobile) ? eventPins.get(eventPinId) : undefined;
   const selectedItem = isMapItem(displayedPlace) ? displayedPlace : undefined;
   const focusedPlace = selectedItem?.place ?? (displayedPlace?.place_id ? displayedPlace : null);
@@ -186,7 +196,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   }, [account]);
   const drawnRoutes = useMemo(() => trip ? [trip.route] : routes, [trip, routes]);
   const traveled = useMemo(() => progress && path ? [...path.points.slice(0, progress.index + 1), progress.point] : undefined, [path, progress]);
-  const markerPlace = selectedItem || focusedPlace || (eventDestination && eventPins.has(eventDestination.pin_id)) ? null : displayedPlace;
+  const markerPlace = displayedPlace && (selectedItem || focusedPlace || (!explicitVenue && coveredByEvent(displayedPlace))) ? null : displayedPlace;
   const live = useRef({ focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, placePins, eventPins, eventPinId, mainPlaces, selectedItem, savingPlace, displayedPlace });
   live.current = { focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, placePins, eventPins, eventPinId, mainPlaces, selectedItem, savingPlace, displayedPlace };
 
@@ -204,7 +214,8 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     nav.setOptions({ transport: next, avoid: compatible });
   }
 
-  function selectPlace(place: Place) {
+  function selectPlace(place: Place, fromSearch = false) {
+    setSelectedVenue(fromSearch ? place : null);
     setEventPinId(null);
     setItemsOpen(false);
     setSavingPlace(false);
@@ -213,7 +224,8 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     setQuery(place.dropped ? "" : place.name);
     nav.selectPlace(place);
   }
-  function selectItem(item: MapItem) {
+  function selectItem(item: MapItem, fromSavedList = false) {
+    setSelectedVenue(fromSavedList ? item : null);
     setEventPinId(null);
     setItemsOpen(false);
     setSavingPlace(false);
@@ -272,7 +284,8 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
       const eventPin = marker.dataset.eventPin ? current.eventPins.get(marker.dataset.eventPin) : undefined;
       if (eventPin) {
         const atEdge = usable && (eventPin.effective_priority === "main" || eventPin.id === current.eventPinId ||
-          eventPin.id === current.displayedPlace?.event_destination?.pin_id);
+          eventPin.id === current.displayedPlace?.event_destination?.pin_id ||
+          Boolean(current.displayedPlace && sameVenue(eventPin, current.displayedPlace)));
         const point = screenPoint(renderer, [eventPin.longitude, eventPin.latitude], atEdge ? viewport : mapBounds);
         marker.hidden = !Number.isFinite(point.x) || !Number.isFinite(point.y) || (!atEdge && !point.onScreen);
         marker.dataset.edge = String(atEdge && !point.onScreen);
@@ -550,6 +563,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   }
 
   function openEventPin(pin: EventMapPin) {
+    setSelectedVenue(null);
     if (!trip) nav.selectPlace(null);
     setItemsOpen(false); setSavingPlace(false); setSearching(false); setMenu(null);
     setLinkedPin(pin);
@@ -764,29 +778,22 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   const routePanelVisible = !selectedEventPin && (!searchOpen || !mobile) && (!itemsOpen || Boolean(trip)) && !(savingPlace && mobile);
   const listVisible = itemsOpen && !trip && !savingPlace && (!searchOpen || !mobile);
   const showSave = savingPlace && displayedPlace && !trip && (!searchOpen || !mobile);
-  const suggestedPlaces = places?.filter((place) => place.place_id) ?? [];
-  const otherPlaces = places?.filter((place) => !place.place_id) ?? [];
-  const placeGroups = [
-    { label: "Suggested places", results: suggestedPlaces },
-    { label: suggestedPlaces.length ? "More places" : "Places", results: otherPlaces },
-  ];
 
   return <div className="mf-root cl-redesign" data-theme={appearance.theme} data-mobile={mobile}
     data-sheet={Boolean(selectedEventPin || (displayedPlace && routePanelVisible) || listVisible || showSave)} ref={root} aria-label="Map Feed">
     <div className="mf-canvas" ref={canvas} />
     <div className="mf-item-markers" ref={itemMarkers}>
-      {Array.from(pins.values()).map((item) => <ItemPin key={item.id} item={item}
+      {Array.from(pins.values()).map((item) => coveredByEvent(item) && !(explicitVenue && item.id === selectedItem?.id) ? null : <ItemPin key={item.id} item={item}
         selected={item.id === selectedItem?.id || Boolean(focusedPlace?.place_id && focusedPlace.place_id === item.place_id)} onClick={() => {
           if (selectedItem?.id === item.id || trip) focusPlace(item);
           else selectItem(item);
         }} />)}
-      {Array.from(placePins, ([key, place]) => eventDestination && eventPins.get(eventDestination.pin_id)?.place_id === place.place_id ? null : <PlacePin key={key} place={place}
+      {Array.from(placePins, ([key, place]) => coveredByEvent(place) && !(explicitVenue && place.place_id === focusedPlaceId) ? null : <PlacePin key={key} place={place}
         selected={focusedPlace?.place_id === place.place_id} onClick={() => {
           if (focusedPlace?.place_id === place.place_id || trip) focusPlace(place);
           else selectPlace(place);
         }} />)}
-      {Array.from(eventPins.values()).filter((pin) => !pin.place_id || pin.place_id !== focusedPlaceId || pin.id === eventDestination?.pin_id)
-        .map((pin) => <EventPin key={`event:${pin.id}`} pin={pin} selected={pin.id === eventPinId || pin.id === eventDestination?.pin_id}
+      {Array.from(eventPins.values(), (pin) => <EventPin key={`event:${pin.id}`} pin={pin} selected={pin.id === eventPinId || pin.id === eventDestination?.pin_id}
           onClick={() => openEventPin(pin)} />)}
     </div>
     <MapLocationOverlays auth={auth} place={markerPlace} navigating={Boolean(trip)} located={Boolean(location)}
@@ -841,7 +848,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     {routePanelVisible && <RoutePanel nav={nav} panelRef={panel} mode={mode} driving={driving}
       avoid={trip?.avoid ?? avoid} locationEnabled={enabled} hasLocation={Boolean(location)} locationError={locationError}
       optionsOpen={menu?.kind === "options"} onOptions={(event) => openMenu("options", event.currentTarget)}
-      onClose={() => { setMenu(null); setSavingPlace(false); nav.selectPlace(null); setQuery(""); }}
+      onClose={() => { setMenu(null); setSavingPlace(false); setSelectedVenue(null); nav.selectPlace(null); setQuery(""); }}
       itemDetails={selectedItem && <ItemDetails item={selectedItem} hideSource={Boolean(sharedDetails)} />}
       bookmarkHeading={bookmarkHeading}
       placeMetadata={resolvedPlace && <PlaceMetadata place={resolvedPlace} includeAddress={Boolean(bookmarkHeading)} />}
@@ -864,7 +871,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
       onDirections={() => { nav.setOptions({ transport, avoid }); nav.setPreview(true); }}
       onStart={() => { resetFocus(); nav.start(); }} onEnd={() => { nav.finish(); setQuery(""); }} />}
     {listVisible && <MapItemsPanel handle={scopeHandle} source={viewportItems.source} panelRef={panel}
-      revision={itemRevision} selected={selectedItem?.id} onSelect={selectItem} onClose={() => setItemsOpen(false)}
+      revision={itemRevision} selected={selectedItem?.id} onSelect={(item) => selectItem(item, true)} onClose={() => setItemsOpen(false)}
       onAddPin={() => {
         if (!map.current) return;
         const { lat, lng } = map.current.getCenter();
@@ -898,14 +905,11 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
         <div aria-hidden="true">{[0, 1, 2].map((row) => <div className="mf-place-skeleton" key={row}>
           <i /><span><i /><i /></span>
         </div>)}</div>
-      </> : places.length ? placeGroups.map(({ label, results }) => results.length > 0 && <section key={label}>
+      </> : places.length ? placeSearchGroups(places).map(({ label, results }) => <section key={label}>
         <h3>{label}</h3>
         {results.map((place, index) => <Choice key={place.place_id ?? index} icon="location_on"
-          leading={place.place_id || (place.type && place.type !== "unknown")
-            ? <span className={place.place_id ? "mf-choice-icon mf-place-search-icon" : "mf-choice-icon"}>
-            <PlaceGlyph type={place.type} icon={place.personal_bookmark_icon} size={18} />{place.place_id && <PlaceBadge verified={place.is_verified} />}
-          </span> : undefined} label={place.name} detail={place.address}
-          onClick={() => selectPlace(place)} />)}
+          leading={<PlaceSearchIcon place={place} />} label={place.name} detail={place.address}
+          onClick={() => selectPlace(place, true)} />)}
       </section>) : <p>No matching places.</p> : menu?.kind === "mode" ? <>
         <h3>Map mode</h3>
         <Choice icon="explore" label="Casual" detail="Explore the map around you." selected={!driving}
