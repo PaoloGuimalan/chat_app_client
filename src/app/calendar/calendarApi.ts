@@ -133,6 +133,18 @@ export interface EventActivity {
 }
 
 export interface Page<T> { results: T[]; next: string | null; count: number }
+export type ProfileEventScope = "all" | "hosted" | "joined";
+export interface ProfileEvent {
+  id: string;
+  occurrence_id: string;
+  title: string;
+  starts_at: string;
+  ends_at: string;
+  access: EventAccess;
+  venue_label: string | null;
+  relation: Exclude<ProfileEventScope, "all">;
+}
+export interface ProfileEventOwner { id: string; name: string; handle: string; profile: string | null; type: "user" | "page" | "community" }
 export interface HostOption { id: string; entity_id: string; type: string; name: string; profile: string | null }
 export interface InviteEntity {
   id: string;
@@ -163,6 +175,12 @@ function options(signal?: AbortSignal) {
 }
 
 export const calendarApi = {
+  async profileEvents(id: string, scope: ProfileEventScope, page: number, pageSize: number, signal: AbortSignal) {
+    const { data } = await firstPartyClient.get<Page<ProfileEvent> & { owner: ProfileEventOwner }>(
+      endpoint("profiles/" + encode(id) + "/"), { ...options(signal), params: { scope, page, page_size: pageSize } },
+    );
+    return data;
+  },
   async list(start: string, end: string, scope: CalendarScope = "all", signal?: AbortSignal) {
     const { data } = await firstPartyClient.get<{ results: CalendarEvent[] }>(
       endpoint(), { ...options(signal), params: { start, end, scope } },
@@ -274,17 +292,17 @@ export function probeCalendar(entity: string, fresh = false) {
   return result;
 }
 
-export function useCalendarAvailability() {
+export function useCalendarAvailability(enabled = true) {
   const entity = useSelector(({ authentication }: { authentication: AuthenticationInterface }) =>
     authentication.auth ? authentication.active_entity_context?.id || authentication.user.entity_id : "");
   const [state, setState] = useState<{ entity: string; availability: Availability }>();
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!entity) return;
+    if (!entity || !enabled) return;
     let current = true;
     void probeCalendar(entity).then((availability) => { if (current) setState({ entity, availability }); });
     return () => { current = false; };
-  }, [entity, attempt]);
+  }, [entity, attempt, enabled]);
   return {
     availability: state && state.entity === entity ? state.availability : "checking",
     retry: () => { setState(undefined); setAttempt((prior) => prior + 1); },

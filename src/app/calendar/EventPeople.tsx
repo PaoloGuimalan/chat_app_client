@@ -60,8 +60,8 @@ export function EventMembers({ eventId }: { eventId: string }) {
 
 const statuses = { pending: "Pending", accepted: "Approved", declined: "Declined", revoked: "Withdrawn" };
 
-export function EventNotifications({ eventId, revision, onReview }: {
-  eventId: string; revision: number; onReview: (id: string) => void;
+export function EventNotifications({ eventId, revision, onReview, showHeading }: {
+  eventId: string; revision: number; onReview: (id: string) => void; showHeading: boolean;
 }) {
   const load = useCallback(async (_: string, page: number, signal: AbortSignal) => {
     const result = await calendarApi.notifications(eventId, page, signal);
@@ -72,10 +72,9 @@ export function EventNotifications({ eventId, revision, onReview }: {
   }, [eventId]);
   const list = usePickerPage(load, "", true, revision);
   return <section className="cl-community-notifications ev-invite-view" aria-label="Event notifications">
-    <header className="cl-community-notifications__heading">
+    {showHeading && <header className="cl-community-notifications__heading">
       <h2 className="ev-title">Notifications</h2>
-      <p>Join requests, new members, and event updates.</p>
-    </header>
+    </header>}
     <Card pad={0} className="cl-community-notifications__list">
       {list.results.map((row) => {
         const name = entityName(row.actor);

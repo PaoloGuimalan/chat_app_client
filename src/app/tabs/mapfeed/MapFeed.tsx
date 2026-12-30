@@ -589,8 +589,14 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     if (!linkedEventId || !styleRevision) return;
     const controller = new AbortController();
     void calendarApi.detail(linkedEventId, linkedOccurrence, controller.signal).then((event) => {
-      if (controller.signal.aborted || !event.venue || event.status === "canceled" || event.status === "ended") return;
+      if (controller.signal.aborted || !event.venue) return;
       const { place_id, latitude, longitude } = event.venue;
+      if (event.status === "ended" || event.status === "canceled") {
+        if (!live.current.trip) selectPlaceRef.current(event.venue.place ?? {
+          name: event.venue.label || "Dropped pin", address: event.venue.address, latitude, longitude, dropped: true,
+        });
+        return;
+      }
       const pin: EventMapPin = {
         id: place_id ?? `pin:${latitude.toFixed(6)},${longitude.toFixed(6)}`,
         place_id, latitude, longitude, effective_priority: "main", opacity: 1,

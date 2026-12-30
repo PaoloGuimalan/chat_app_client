@@ -1,3 +1,4 @@
+import { ProfileEventsWidget } from "@/app/calendar/ProfileEvents";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
@@ -343,6 +344,7 @@ export default function CommunityProfile({
               </span>
             </div>
           </section>
+          {canRead && <ProfileEventsWidget entityId={community.entity_id} />}
         </div>
         <div className="cl-profile-page__feed tw-w-full tw-pb-[12px] tw-flex tw-flex-col tw-items-center tw-gap-[4px]">
           <div className="cl-profile-surface cl-profile-page__feed-nav tw-w-full tw-h-fit tw-flex tw-mb-[6px]">

@@ -1,3 +1,4 @@
+import { ProfileEventsWidget } from "@/app/calendar/ProfileEvents";
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -1043,6 +1044,7 @@ function Profile({
               </div>
             </div>
           )}
+          {profileInfo.canView && <ProfileEventsWidget entityId={profileInfo.entityID} />}
         </div>
         <div className="cl-profile-page__feed tw-w-full tw-pb-[12px] tw-flex tw-flex-col tw-items-center tw-gap-[4px]">
           {params.userID === authentication.user.username && (

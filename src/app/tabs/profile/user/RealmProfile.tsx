@@ -1,3 +1,4 @@
+import { ProfileEventsWidget } from "@/app/calendar/ProfileEvents";
 import { canManageRealm } from "@/app/tabs/realms/manage/manageTabs";
 /* eslint-disable react-hooks/exhaustive-deps */
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -811,6 +812,7 @@ function RealmProfile({
                 </span>
               </div>
             </div>
+            {isPage && <ProfileEventsWidget entityId={realmInfo.entity} />}
           </div>
           <div className="cl-profile-page__feed tw-w-full tw-pb-[16px] tw-flex tw-flex-col tw-items-center tw-gap-[0px]">
             {/* Posts / Saves / Archives - the user profile's bar, for the page

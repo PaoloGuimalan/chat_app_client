@@ -124,9 +124,10 @@ function InviteHistory({ event, kind, attempt, activeAction, onDecide, requestId
   </>;
 }
 
-export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, back, onRefresh }: {
+export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, back, onRefresh, onCloseActivity }: {
   event: CalendarEvent; viewerZone: string; mobile: boolean; onEdit: (onlyOccurrence: boolean) => void; back: () => void;
   showActivity?: boolean;
+  onCloseActivity: () => void;
   onRefresh: () => Promise<CalendarEvent | undefined>;
 }) {
   const navigate = useNavigate();
@@ -145,6 +146,7 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
   const management = manager && !completed && event.access !== "only_me";
   const canOpenMembers = event.access !== "only_me" && (event.joined || manager);
   const allowed = event.access === "public" || event.joined || manager;
+  const showMap = allowed && Boolean(event.venue);
   const meeting = allowed && !completed && (event.conference || event.external_meeting_url);
   const externalLink = event.external_meeting_url && /^https?:\/\//i.test(event.external_meeting_url) ? event.external_meeting_url : null;
   const recurring = event.repeat_frequency !== "none";
@@ -217,6 +219,7 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
       detail={[event.venue.address, event.venue.instructions].filter(Boolean).join(" · ")} />;
 
   const goBack = subview ? () => {
+    if (subview === "notifications") onCloseActivity();
     setSubview(subview === "requests" && requestId ? "notifications" : null);
     setRequestId(undefined);
     setError("");
@@ -224,10 +227,13 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
   const pageTitle = subview === "invites" ? "Invited people" : subview === "requests" ? "Join requests" :
     subview === "members" ? "Members" : subview === "notifications" ? "Notifications" : "Event details";
   return <>
-    {mobile ? <Header title={pageTitle} onBack={goBack} /> :
-      <div className="ev-detail-nav"><Button icon={ArrowLeft} look="soft" onClick={goBack}>Back</Button></div>}
+    {mobile ? <Header title={pageTitle} subtitle={subview === "notifications" ? event.title : undefined} onBack={goBack} /> :
+      <div className="ev-detail-nav ev-aligned-nav">
+        <Button icon={ArrowLeft} look="quiet" onClick={goBack}>{subview === "notifications" ? "Back to event" : "Back"}</Button>
+        {subview === "notifications" && <div className="ev-row ev-nav-identity"><Glyph /><strong>{event.title}</strong></div>}
+      </div>}
     <div className="ev-body ev-detail-body">
-    {subview === "notifications" && manager && event.access !== "only_me" ? <EventNotifications eventId={event.id} revision={attempt} onReview={(id) => {
+    {subview === "notifications" && manager && event.access !== "only_me" ? <EventNotifications eventId={event.id} revision={attempt} showHeading={!mobile} onReview={(id) => {
       setRequestId(id); setSubview("requests");
     }} /> : subview === "members" && canOpenMembers ? <EventMembers eventId={event.id} /> :
       subview === "requests" && manager ? <section className="ev-surface ev-pad ev-stack ev-invite-view" aria-label="Join requests">
@@ -278,7 +284,7 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
         {error && !panel && <p className="ev-feedback" role="alert">{error}</p>}
       </section>
       <aside className="ev-stack">
-        {(canOpenMembers || (!completed && (accessBlock || (manager && meeting) || (manager && event.venue)))) && <section className="ev-surface ev-pad ev-stack">
+        {(canOpenMembers || (!completed && (accessBlock || (manager && meeting)))) && <section className="ev-surface ev-pad ev-stack">
           <h2 className="ev-subtitle">{manager && event.access !== "only_me" ? "Manage event" : "Event access"}</h2>
           {manager && event.access !== "only_me" && <Row title="Notifications" mark={<Glyph icon={Bell} />} onClick={() => setSubview("notifications")} />}
           {canOpenMembers && <Row title="Members" mark={<Glyph icon={Users} />} onClick={() => setSubview("members")} />}
@@ -289,13 +295,15 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
             {sentNotice}
           </>}
           {!completed && (allowed ? <>
-            {event.venue && <Row title="View on map" detail={event.venue.label || event.venue.place?.name || "Dropped pin"}
-              mark={<Glyph icon={MapPin} />} onClick={() => navigate(eventMapHref(event.id, event.occurrence_id))} />}
             {openConference && <Row title="Open conference" detail="Chatterloop lobby" mark={<Glyph icon={Video} />} onClick={() => navigate(openConference)} />}
             {externalLink && <Row title="Open meeting link" detail="External meeting" mark={<Glyph icon={Video} />} href={externalLink} />}
             {!manager && !event.joined && (event.meeting_format === "online" || event.meeting_format === "hybrid") &&
               <Notice icon={Video}>The meeting link is available to attendees.</Notice>}
           </> : <Notice icon={Lock}>Invitation or approval is required to join.</Notice>)}
+        </section>}
+        {showMap && event.venue && <section className="ev-surface ev-pad ev-map-card">
+          <Row title="View on map" detail={event.venue.label || event.venue.place?.name || "Dropped pin"}
+            mark={<Glyph icon={MapPin} />} onClick={() => navigate(eventMapHref(event.id, event.occurrence_id))} />
         </section>}
         {(event.joined || manager) && !completed && <section className="ev-surface ev-pad">
           <Info icon={Bell} title="Push reminder" detail="1 hour before the event" />

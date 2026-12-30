@@ -724,6 +724,12 @@
 }
 
 .cl-calendar .ev-detail-nav .ev-button { color: var(--ev-ink); }
+.cl-calendar .ev-aligned-nav { align-items: center; justify-content: space-between; gap: 12px; }
+.cl-calendar .ev-nav-identity { justify-content: flex-end; text-align: right; overflow-wrap: anywhere; }
+.cl-calendar .ev-nav-identity .ev-glyph { width: 32px; height: 32px; }
+.cl-calendar .ev-header-copy { min-width: 0; }
+.cl-calendar .ev-header-copy > p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-calendar .ev-map-card { padding-block: 9px; }
 .cl-calendar .ev-detail-body { padding-top: 12px; }
 .cl-calendar .ev-detail-metadata { background: var(--ev-input); border-radius: 8px; padding: 9px 10px; }
 .cl-calendar .ev-detail-metadata .ev-info { padding: 3px 0; }
@@ -772,6 +778,8 @@
 .cl-calendar .ev-button.ev-quiet:hover,
 .cl-calendar .ev-icon:hover,
 .cl-calendar .ev-list-action:hover { background-color: var(--ev-s2); }
+.cl-calendar .ev-detail-nav .ev-button.ev-quiet:hover,
+.cl-calendar .ev-top .ev-icon.ev-back:hover { background-color: transparent; filter: none; }
 .cl-calendar .ev-day-entries { display: grid; gap: 3px; width: 100%; }
 .cl-calendar .ev-cal-more { color: var(--ev-muted); font-size: 10px; line-height: 1.2; }
 .cl-calendar .ev-empty-day { margin-top: 7px; }

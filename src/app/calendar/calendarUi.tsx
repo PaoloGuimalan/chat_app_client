@@ -75,10 +75,10 @@ export function Dialog({ title, onClose, onBack, children }: { title: string; on
   </div>;
 }
 
-export function Header({ title, onBack, children }: { title: string; onBack?: () => void; children?: ReactNode }) {
+export function Header({ title, subtitle, onBack, children }: { title: string; subtitle?: string; onBack?: () => void; children?: ReactNode }) {
   return <header className="ev-top"><div className="ev-row">
     {onBack && <IconButton className="ev-icon ev-back" label="Back" icon={ChevronLeft} onClick={onBack} />}
-    <h1>{title}</h1></div>{children}</header>;
+    <div className="ev-header-copy"><h1>{title}</h1>{subtitle && <p className="ev-muted">{subtitle}</p>}</div></div>{children}</header>;
 }
 
 export function Filters<T extends string>({ values, current, label, select, tabs = false }: {

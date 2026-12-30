@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
 import { useTheme } from "@/reusables/design";
 import { getActiveAvatar } from "@/reusables/hooks/reusable";
 import type { AuthenticationInterface } from "@/reusables/vars/interfaces";
@@ -11,6 +12,7 @@ import { CalendarScreen } from "./CalendarScreen";
 import type { CalendarIdentity } from "./CalendarScreen";
 import { EventComposer } from "./EventComposer";
 import { EventDetails } from "./EventDetails";
+import { ProfileEventsPage } from "./ProfileEvents";
 import { Button, Header } from "./calendarUi";
 import "./calendar.css";
 
@@ -50,7 +52,7 @@ function EventRoute({ id, slot, editing, onlyOccurrence, identity, account, zone
 
   if (!state.event) return <>
     {mobile ? <Header title="Event details" onBack={() => navigate(returnTo)} /> :
-      <div className="ev-detail-nav"><Button look="soft" onClick={() => navigate(returnTo)}>Back</Button></div>}
+      <div className="ev-detail-nav"><Button icon={ArrowLeft} look="quiet" onClick={() => navigate(returnTo)}>Back</Button></div>}
     <div className="ev-body ev-detail-body">
       <div className="ev-detail-layout" aria-busy={!state.error}>
         <div className="ev-surface ev-pad ev-stack">
@@ -75,6 +77,9 @@ function EventRoute({ id, slot, editing, onlyOccurrence, identity, account, zone
 
   return <EventDetails event={state.event} viewerZone={zone} mobile={mobile}
     showActivity={params.get("tab") === "notifications"} back={() => navigate(returnTo)}
+    onCloseActivity={() => {
+      if (params.get("tab") === "notifications") navigate(eventHref(id, slot), { replace: true, state: { calendarReturn: returnTo } });
+    }}
     onRefresh={refresh} onEdit={(single) => {
       const search = new URLSearchParams();
       if (state.event?.occurrence_id) search.set("occurrence", state.event.occurrence_id);
@@ -87,7 +92,8 @@ function EventRoute({ id, slot, editing, onlyOccurrence, identity, account, zone
 
 function visibleCalendarReturn(value: unknown) {
   return typeof value === "string" && (value === CALENDAR_PATH || value.startsWith(CALENDAR_PATH + "?") ||
-    /^\/mapfeed(?:\?.*)?$/.test(value))
+    /^\/mapfeed(?:\?.*)?$/.test(value) || /^\/events\/profile\/[^/?#\\]+(?:\?.*)?$/.test(value) ||
+    /^\/(?:communities\/)?[^/?#\\]+$/.test(value))
     ? value : CALENDAR_PATH;
 }
 
@@ -107,7 +113,8 @@ export function CalendarRoute({ mobile }: { mobile: boolean }) {
     profile: avatar.src,
     realmId: active?.is_switched ? active.realm_id : null,
   };
-  const { availability, retry } = useCalendarAvailability();
+  const profile = useMatch("/events/profile/:entityId");
+  const { availability, retry } = useCalendarAvailability(!profile);
   const create = Boolean(useMatch("/calendar/new"));
   const calendar = Boolean(useMatch("/calendar"));
   const event = useMatch("/events/:id");
@@ -121,7 +128,9 @@ export function CalendarRoute({ mobile }: { mobile: boolean }) {
   const account = authentication.user.entity_id;
   let contents;
 
-  if (availability === "enabled" && create) {
+  if (profile?.params.entityId) {
+    contents = <ProfileEventsPage key={identity.id + ":" + profile.params.entityId} entityId={profile.params.entityId} mobile={mobile} />;
+  } else if (availability === "enabled" && create) {
     contents = <EventComposer key={identity.id} identity={identity} account={account} zone={zone} mobile={mobile}
       day={initialComposerDay(params.get("date"), zone)} onlyOccurrence={false}
       onClose={() => navigate(returnTo)} onSave={(saved) => navigate(eventHref(saved.id, saved.occurrence_id), {
