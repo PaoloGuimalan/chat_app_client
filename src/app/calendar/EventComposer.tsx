@@ -233,7 +233,8 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
         changes.starts_local = start; changes.ends_local = end;
         if (!onlyOccurrence) changes.device_time_zone = eventZone;
       }
-      if (changedVenue || draft.instructions !== initial.instructions) changes.venue = basic.venue;
+      if (changedVenue) changes.venue = basic.venue;
+      else if (draft.instructions !== initial.instructions) changes.venue = { instructions: draft.instructions };
       if (!onlyOccurrence) {
         if (draft.access !== initial.access) changes.access = draft.access;
         if (changedFormat) changes.meeting_format = draft.format;
