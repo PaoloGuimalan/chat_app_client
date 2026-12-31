@@ -586,6 +586,39 @@
   flex: none;
 }
 
+.cl-calendar .ev-host-choice {
+  align-items: center;
+  width: 100%;
+  padding-block: 6px;
+  cursor: pointer;
+}
+
+.cl-calendar .ev-host-choice .ev-copy,
+.cl-calendar .ev-host-summary .ev-copy {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.cl-calendar .ev-host-choice input { margin: 0; }
+
+.cl-calendar .ev-host-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.cl-calendar .ev-host-name > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-calendar .ev-host-name > svg { flex: none; }
+
 .cl-calendar .ev-overlay {
   background: var(--ev-scrim);
   position: fixed;

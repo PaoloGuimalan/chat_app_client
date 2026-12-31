@@ -49,7 +49,10 @@ export function EventAnnouncementStatus({ children }: { children: React.ReactNod
   return <div role="status" className="cl-event-unavailable"><Icon n="event" s={18} />{children}</div>;
 }
 
-export function EventMessageCard({ content }: { content: unknown }) {
+export function EventMessageCard({ content, renderNote }: {
+  content: unknown;
+  renderNote?: (note: string) => React.ReactNode;
+}) {
   if (!content || typeof content !== "object" || !("event_id" in content) ||
       typeof content.event_id !== "string" || !content.event_id) {
     return <EventAnnouncementStatus>Event unavailable</EventAnnouncementStatus>;
@@ -58,8 +61,9 @@ export function EventMessageCard({ content }: { content: unknown }) {
   if ("event" in content) {
     const event = content.event as CalendarEvent | null;
     return event?.id === eventId && typeof event.title === "string"
-      ? <>{("occurrence_id" in content && "text" in content && typeof content.text === "string" && content.text.trim()) &&
-          <p className="cl-event-message-note">{content.text}</p>}<EventAnnouncement event={event} /></>
+      ? <><EventAnnouncement event={event} />{("shared_event" in content && content.shared_event === true &&
+          "text" in content && typeof content.text === "string" && content.text.trim()) &&
+          renderNote?.(content.text)}</>
       : <EventAnnouncementStatus>Event unavailable</EventAnnouncementStatus>;
   }
   return <LegacyEventMessageCard key={eventId} eventId={eventId} />;

@@ -41,12 +41,12 @@ export function Row({ title, detail, mark, onClick, href }: {
     : <button type="button" className="ev-list-action" onClick={onClick}>{content}</button>;
 }
 
-export function Picker({ label, value, detail, icon: Icon, onClick, disabled }: {
-  label: string; value: string; detail?: string; icon: LucideIcon; onClick: () => void; disabled?: boolean;
+export function Picker({ label, value, detail, icon: Icon, onClick, disabled, valueContent }: {
+  label: string; value: string; detail?: string; icon: LucideIcon; onClick: () => void; disabled?: boolean; valueContent?: ReactNode;
 }) {
   return <div className="ev-field"><span>{label}</span>
-    <Button className="ev-pick" icon={Icon} onClick={onClick} disabled={disabled} aria-haspopup="dialog" aria-label={label + ", " + value}>
-      <span className="ev-copy"><strong>{value}</strong>{detail && <span className="ev-muted">{detail}</span>}</span>
+    <Button className={valueContent ? "ev-pick ev-host-summary" : "ev-pick"} icon={Icon} onClick={onClick} disabled={disabled} aria-haspopup="dialog" aria-label={label + ", " + value}>
+      <span className="ev-copy"><strong>{valueContent ?? value}</strong>{detail && <span className="ev-muted">{detail}</span>}</span>
       <ChevronDown aria-hidden="true" />
     </Button>
   </div>;

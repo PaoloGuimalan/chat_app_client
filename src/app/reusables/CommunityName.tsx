@@ -1,5 +1,5 @@
 import type { ICommunityMetadata } from "@/reusables/vars/interfaces";
-import { Icon } from "@/reusables/design";
+import { MdGroups } from "react-icons/md";
 import { RiVerifiedBadgeFill } from "react-icons/ri";
 import "@/styles/community-name.css";
 
@@ -20,7 +20,7 @@ export default function CommunityName({
         </span>
       )}
       <span role="img" aria-label="Community" title="Community">
-        <Icon n="groups" s={20} c="var(--text-3)" />
+        <MdGroups size={20} color="var(--text-3)" aria-hidden="true" />
       </span>
     </span>
   );

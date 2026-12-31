@@ -400,8 +400,6 @@ function PostPreviewModal({
               {caption}
             </span>
           </div>
-          {post.content_type === "event" && (post.event ? <EventAnnouncement event={post.event} /> :
-            <div className="cl-event-unavailable">Event unavailable</div>)}
           {/* Same renderer the profile feed uses, so a link in a post
                   shows its preview card here instead of a bare URL. */}
           {post.link_preview && (
@@ -427,6 +425,8 @@ function PostPreviewModal({
               See less
             </button>
           )}
+          {post.content_type === "event" && (post.event ? <EventAnnouncement event={post.event} /> :
+            <div className="cl-event-unavailable">Event unavailable</div>)}
           {post.is_shared &&
             references.map((mpu: any, i: number) => {
               return <LoadedPostItem key={i} postID={mpu.reference} />;

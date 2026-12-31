@@ -12,6 +12,7 @@ export type RepeatFrequency = "none" | "daily" | "weekly";
 export type MeetingFormat = "in_person" | "online" | "hybrid";
 export type ConferenceMode = "none" | "create" | "attach" | "external";
 export type EventStatus = "upcoming" | "live" | "ended" | "canceled";
+export type CommunityHostAs = "community" | "self";
 
 export interface EventVenue {
   place_id: string | null;
@@ -59,6 +60,7 @@ export interface CalendarEvent {
   repeat_weekdays: number[];
   meeting_format: MeetingFormat | null;
   host: EventHost;
+  community?: EventHost | null;
   venue: EventVenue | null;
   conference?: { id: string; slug: string | null; name: string } | null;
   external_meeting_url?: string | null;
@@ -151,7 +153,16 @@ export interface ProfileEvent {
   relation: Exclude<ProfileEventScope, "all">;
 }
 export interface ProfileEventOwner { id: string; name: string; handle: string; profile: string | null; type: "user" | "page" | "community" }
-export interface HostOption { id: string; entity_id: string; type: string; name: string; profile: string | null }
+export interface HostOption {
+  id: string;
+  entity_id: string;
+  type: string;
+  name: string;
+  profile: string | null;
+  host_as_options?: CommunityHostAs[];
+  is_verified?: boolean;
+  activeHostVerified?: boolean;
+}
 export interface InviteEntity {
   id: string;
   details: { name?: string; first_name?: string; last_name?: string; profile?: string } | null;
@@ -209,11 +220,14 @@ export const calendarApi = {
     return data.time_zone;
   },
   async hosts(q: string, page: number, signal: AbortSignal) {
-    const { data } = await firstPartyClient.get<Page<HostOption>>(endpoint("hosts/"),
+    const { data } = await firstPartyClient.get<Page<HostOption> & { active_host_is_verified?: boolean }>(endpoint("hosts/"),
       { ...options(signal), params: { q, page, page_size: 20 } });
-    return data;
+    return {
+      ...data,
+      results: data.results.map((host) => ({ ...host, activeHostVerified: data.active_host_is_verified })),
+    };
   },
-  async create(fields: EventInput & { creation_key: string; parent_id?: string | null }) {
+  async create(fields: EventInput & { creation_key: string; parent_id?: string | null; host_as?: CommunityHostAs }) {
     const { data } = await firstPartyClient.post<CalendarEvent>(endpoint(), fields, options());
     return data;
   },

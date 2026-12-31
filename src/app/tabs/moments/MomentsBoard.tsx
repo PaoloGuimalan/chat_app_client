@@ -3,9 +3,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Avatar, Badge, Card, Icon } from "@/reusables/design";
 import { GetMomentTrayRequest } from "@/reusables/hooks/requests";
-import type { IMomentTray, IMomentTrayEntry } from "@/reusables/vars/interfaces";
+import type { IMomentPreview, IMomentTray, IMomentTrayEntry } from "@/reusables/vars/interfaces";
 import { openStudioMoment } from "@/reusables/hooks/studio";
 import { MomentsBoardLoader } from "./MomentLoaders";
+import "./momentEventTile.css";
 import {
   MOMENTS_CHANGED_EVENT,
   entityAvatar,
@@ -18,9 +19,12 @@ const EXPIRING_FRACTION = 4 / 24;
 
 const SHARED_BG = "linear-gradient(160deg,#14233b,#3b6fe0)";
 const PLACEHOLDER_BG = "linear-gradient(160deg,#1c7def,#5aa9ff)";
+const EVENT_BG = "linear-gradient(160deg,#722144,#bd4a72)";
+const shortEventDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
 const tileBackground = (entry: IMomentTrayEntry) => {
   const latest = entry.latest;
+  if (latest.event_preview !== undefined) return EVENT_BG;
   // A shared post's thumbnail is the shared post's own photo (the server
   // resolves it); only a text-only share falls back to the gradient.
   if (latest.thumbnail && !latest.media_type?.startsWith("video")) {
@@ -32,7 +36,9 @@ const tileBackground = (entry: IMomentTrayEntry) => {
 // Encoded moments carry `source` (their thumbnail is a poster image, so the
 // media type no longer says "video"); older ones only their media type.
 const typeIcon = (entry: IMomentTrayEntry) =>
-  entry.latest.is_shared
+  entry.latest.event_preview !== undefined
+    ? null
+    : entry.latest.is_shared
     ? "repeat"
     : entry.latest.source
       ? entry.latest.source === "video"
@@ -41,6 +47,18 @@ const typeIcon = (entry: IMomentTrayEntry) =>
       : entry.latest.media_type?.startsWith("video")
         ? "play_circle"
         : null;
+
+function EventTilePreview({ preview }: { preview: IMomentPreview["event_preview"] }) {
+  if (preview === undefined) return null;
+  const start = preview ? new Date(preview.starts_at) : null;
+  return <span className="cl-moment-event-tile">
+    <span className="cl-moment-event-tile__card">
+      <Icon n="event" s={16} c="#d44774" />
+      <strong className="ellipsis-2-lines">{preview?.title || "Event unavailable"}</strong>
+      {start && Number.isFinite(+start) && <time dateTime={preview?.starts_at}>{shortEventDate.format(start)}</time>}
+    </span>
+  </span>;
+}
 
 /** The first frame of a video moment, drawn under its tile's gradient. */
 function VideoFrame({ src }: { src: string }) {
@@ -147,6 +165,7 @@ function MomentsBoard() {
               <VideoFrame src={featured.latest.thumbnail} />
             )}
             <div style={{ position: "absolute", inset: 0, background: "linear-gradient(90deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,.1) 100%)" }} />
+            <EventTilePreview preview={featured.latest.event_preview} />
             <div style={{ position: "absolute", left: 10, top: 10, right: 10, display: "flex", alignItems: "center", gap: 6, color: "#fff" }}>
               {/* The white ring on a ROUND wrapper: Avatar's own box is
                   square (it hosts the presence marker), so a shadow on it
@@ -163,7 +182,7 @@ function MomentsBoard() {
               <span style={{ fontSize: "var(--fs-caption)", fontWeight: 700 }}>{entityFirstName(featured.entity)}</span>
               {typeIcon(featured) && <Icon n={typeIcon(featured)!} s={15} style={{ marginLeft: "auto" }} />}
             </div>
-            {featured.latest.caption && (
+            {featured.latest.event_preview === undefined && featured.latest.caption && (
               <span className="ellipsis-2-lines" style={{ position: "absolute", left: 12, right: 12, bottom: 18, color: "#fff", fontSize: "var(--fs-body)", fontWeight: 700, lineHeight: 1.3 }}>
                 {featured.latest.caption}
               </span>
@@ -193,6 +212,7 @@ function MomentsBoard() {
               <VideoFrame src={entry.latest.thumbnail} />
             )}
             <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,rgba(0,0,0,0) 45%,rgba(0,0,0,.6) 100%)" }} />
+            <EventTilePreview preview={entry.latest.event_preview} />
             {typeIcon(entry) && (
               <Icon n={typeIcon(entry)!} s={14} c="#fff" style={{ position: "absolute", top: 6, right: 6 }} />
             )}

@@ -262,7 +262,10 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
           </div></header>
           <div className="ev-row ev-detail-metadata">
             <EventAvatar name={event.host.name} profile={event.host.profile} host={event.host.type === "community"} />
-            <div><strong>{event.host.name}</strong><p className="ev-muted">Hosted by · {hostLabel(event.host.type)}</p></div>
+            <div><strong>{event.host.name}</strong><p className="ev-muted">Hosted by · {
+              event.community && event.host.entity_id !== event.community.entity_id
+                ? event.community.name : hostLabel(event.host.type)
+            }</p></div>
           </div>
           <div className="ev-event-access">
             <Info icon={Lock} title="Event access" detail={event.access === "only_me" ? "Only me" : event.access === "private" ? "Private" : "Public"} />

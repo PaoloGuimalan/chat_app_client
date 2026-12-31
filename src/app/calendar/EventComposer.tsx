@@ -1,10 +1,13 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { Building, Check, Globe, Link2, Lock, MapPin, MessageCircle, Repeat2, User, Users, Video, X } from "lucide-react";
+import { RiVerifiedBadgeFill } from "react-icons/ri";
+import CommunityName from "@/app/reusables/CommunityName";
+import { PageFlag } from "@/reusables/design";
 import { GetMyRealmsRequest } from "@/reusables/hooks/requests";
 import { generateUUID } from "@/reusables/hooks/reusable";
 import { calendarApi, eventError, hostLabel, venueChoice } from "./calendarApi";
-import type { CalendarEvent, ConferenceMode, EditableEvent, EventAccess, EventInput, HostOption, MeetingFormat, Page, RepeatFrequency, VenueChoice } from "./calendarApi";
+import type { CalendarEvent, CommunityHostAs, ConferenceMode, EditableEvent, EventAccess, EventInput, HostOption, MeetingFormat, Page, RepeatFrequency, VenueChoice } from "./calendarApi";
 import { dateParts, dateValue, eventScheduleError } from "./calendarDates";
 import { Button, Dialog, EventAvatar, Filters, Glyph, Header, Notice, Picker, PickerFeedback, Row, SearchField } from "./calendarUi";
 import type { CalendarIdentity } from "./CalendarScreen";
@@ -28,11 +31,12 @@ const meetings = [
 ] as const;
 interface Room { id: string; name: string }
 interface RealmRoom extends Room { my_role: string; my_role_code?: string; parent: { id: string } | null; event_id?: string | null; deletion_requested_at?: string | null }
-type ChoicePanel = "host" | "repeat" | "venue" | "access" | "meeting" | "room" | "audience";
+type ChoicePanel = "host" | "host-as" | "repeat" | "venue" | "access" | "meeting" | "room" | "audience";
 type Audience = NonNullable<EventInput["announcement_audience"]>;
 
 interface Draft {
   host: HostOption;
+  hostAs?: CommunityHostAs;
   title: string;
   description: string;
   startDate: string;
@@ -54,7 +58,8 @@ interface Draft {
 function makeDraft(event: CalendarEvent | EditableEvent | undefined, identity: CalendarIdentity, zone: string, date: string): Draft {
   const start = event ? dateParts(event.starts_at, event.time_zone) : { day: date, time: "09:00" };
   const end = event ? dateParts(event.ends_at, event.time_zone) : { day: date, time: "10:00" };
-  const host = event ? { ...event.host, id: event.host.realm_id ?? "" } :
+  const destination = event?.community ?? event?.host;
+  const host = destination ? { ...destination, id: destination.realm_id ?? "" } :
     { id: identity.realmId ?? "", entity_id: identity.id, name: identity.name, type: identity.type, profile: identity.profile ?? null };
   if (event && "starts_local" in event) {
     start.day = event.starts_local.slice(0, 10); start.time = event.starts_local.slice(11, 16);
@@ -78,6 +83,17 @@ function TextField({ label, value, onChange, type = "text", required, maxLength 
     {type === "textarea" ? <textarea rows={2} value={value} maxLength={maxLength} onChange={(event) => onChange(event.target.value)} />
       : <input value={value} type={type} required={required} maxLength={maxLength} onChange={(event) => onChange(event.target.value)} />}
   </label>;
+}
+
+function HostName({ host, verified = host.is_verified }: { host: HostOption; verified?: boolean }) {
+  if (host.type === "community") {
+    return <CommunityName community={{ name: host.name, is_verified: verified === true }} compact />;
+  }
+  return <span className="ev-host-name">
+    <span>{host.name}</span>
+    {verified && <RiVerifiedBadgeFill size={14} color="var(--brand)" role="img" aria-label="Verified" />}
+    <PageFlag realmType={host.type} />
+  </span>;
 }
 
 function Hosts({ ownHost, onChoose }: { ownHost: HostOption; onChoose: (host: HostOption) => void }) {
@@ -176,7 +192,7 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
 
   function chooseHost(host: HostOption) {
     setDraft((prev) => ({
-      ...prev, host,
+      ...prev, host, hostAs: host.host_as_options?.[0],
       access: prev.access === "only_me" && host.type !== "user" && host.type !== "page" ? "public" : prev.access,
     }));
     setPanel(null);
@@ -218,7 +234,9 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
     };
     try {
       if (!event) {
-        onSave(await calendarApi.create({ ...all, creation_key: idempotencyKey, parent_id: draft.host.id || null }));
+        onSave(await calendarApi.create({
+          ...all, creation_key: idempotencyKey, parent_id: draft.host.id || null, host_as: draft.hostAs,
+        }));
         return;
       }
       const changedSchedule = draft.startDate !== initial.startDate || draft.startTime !== initial.startTime ||
@@ -257,6 +275,8 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
   const selectedMeeting = meetings.find((item) => item.mode === draft.meeting);
   const linked = Boolean(event?.conference);
   const currentlyLinked = linked && draft.meeting === "attach";
+  const hostChoices = draft.host.host_as_options ?? [];
+  const actingHost = draft.hostAs === "self" ? ownHost : draft.host;
   const repeatSummary = draft.repeat === "weekly" && draft.weekdays.length
     ? "Weekly on " + days.filter(([index]) => draft.weekdays.includes(index)).map(([, name]) => name).join(", ")
     : repeatNames.find(([frequency]) => frequency === draft.repeat)?.[1] ?? "";
@@ -271,6 +291,10 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
             <Picker label="Create for" value={draft.host.name} detail={hostLabel(draft.host.type)} disabled={Boolean(event)}
               icon={draft.host.type === "community" ? Users : draft.host.type === "group" ? MessageCircle : User}
               onClick={() => setPanel("host")} />
+            {!event && hostChoices.length > 1 && <Picker label="Host as" value={actingHost.name}
+              detail={hostLabel(actingHost.type)} icon={draft.hostAs === "self" ? User : Users}
+              valueContent={<HostName host={actingHost} verified={draft.hostAs === "self" ? draft.host.activeHostVerified : undefined} />}
+              onClick={() => setPanel("host-as")} />}
           </section>
           <section className="ev-surface ev-form-section">
             <h2>What</h2>
@@ -330,6 +354,20 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
       </form>
     </div>
     {panel === "host" && <Dialog title="Create for" onClose={() => setPanel(null)}><Hosts ownHost={ownHost} onChoose={chooseHost} /></Dialog>}
+    {panel === "host-as" && <Dialog title="Host as" onClose={() => setPanel(null)}>
+      {hostChoices.map((mode) => {
+        const host = mode === "self" ? ownHost : draft.host;
+        return <label key={mode} className="ev-check ev-host-choice">
+          <EventAvatar name={host.name} profile={host.profile} host={mode === "community"} />
+          <span className="ev-copy">
+            <strong><HostName host={host} verified={mode === "self" ? draft.host.activeHostVerified : undefined} /></strong>
+            <span className="ev-muted">{hostLabel(host.type)}</span>
+          </span>
+          <input type="radio" name="host-as" checked={draft.hostAs === mode}
+            onChange={() => { set("hostAs", mode); setPanel(null); }} />
+        </label>;
+      })}
+    </Dialog>}
     {panel === "repeat" && <Dialog title="Repeat" onClose={() => setPanel(null)}>
       <Filters values={repeatNames} current={draft.repeat} label="Repeat frequency" select={chooseRepeat} tabs />
       {draft.repeat === "weekly" && <><p className="ev-muted">Repeat on</p><div className="ev-actions" role="group" aria-label="Repeat weekdays">

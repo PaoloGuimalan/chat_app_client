@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { IoImageOutline, IoTimeOutline } from "react-icons/io5";
 import CachedImage from "@/app/reusables/cachers/CachedImage";
 import LoadedPostItem from "@/app/tabs/profile/user/LoadedPostItem";
+import UnavailablePostMessage from "./UnavailablePostMessage";
 import type { ReplyTargetCard } from "@/reusables/vars/interfaces";
 import { isEventPost, isReplyCardExpired, isScenePost } from "@/reusables/hooks/replyTargets";
 
@@ -90,14 +91,15 @@ function ReplyTargetPreview({
   const text =
     card.type === "thought" ? card.content?.text : event?.title || card.content?.caption;
 
-  if (opensPost && (asMessage || embedPost)) {
+  if (card.type === "post" && (asMessage || embedPost)) {
     const sharedId = card.id || postId;
     return (
       <div
         className="div_messages_result_reply cl-post-message-embed"
         style={{ marginInlineStart: yourReply ? "auto" : undefined }}
       >
-        <LoadedPostItem key={sharedId} postID={sharedId} conversation />
+        {live ? <LoadedPostItem key={sharedId} postID={sharedId} conversation scene={scenePost} />
+          : <UnavailablePostMessage scene={scenePost} />}
       </div>
     );
   }

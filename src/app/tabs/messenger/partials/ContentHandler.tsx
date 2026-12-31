@@ -579,7 +579,21 @@ function ContentHandler({
         {renderSenderAvatar()}
         <div className="cl-event-message" data-own={isCurrentUserSender}>
           {renderSenderLabel()}
-          <EventMessageCard content={cnvs.content} />
+          <EventMessageCard content={cnvs.content} renderNote={(note) => (
+            <div
+              className={`span_messages_result c1 cl-message-bubble cl-message-bubble--text cl-event-message-note tw-flex tw-flex-col tw-gap-[2px] ${isCurrentUserSender ? "cl-message-bubble--own" : ""} ${isChannelLike ? "cl-message-bubble--channel" : ""}`}
+              style={{
+                backgroundColor: isCurrentUserSender ? theme.primary : "var(--surface)",
+                border: `1px solid ${isCurrentUserSender ? theme.primary : "var(--border)"}`,
+                color: isCurrentUserSender ? "white" : "var(--text)",
+              }}
+            >
+              <MessageContent content={note} members={members ?? []} commands={commands ?? []} />
+              <span className={`cl-message-time${isCurrentUserSender ? "" : " cl-message-time--incoming"}`}>
+                {formatMessageClock(cnvs.messageDate)}
+              </span>
+            </div>
+          )} />
         </div>
       </div>;
     } else if (cnvs.messageType == "text" || isPostMessage) {

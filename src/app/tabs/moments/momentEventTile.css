@@ -1,0 +1,30 @@
+.cl-moment-event-tile {
+  position: absolute;
+  inset: 32px 7px 29px;
+  display: grid;
+  place-items: center;
+}
+
+.cl-moment-event-tile__card {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  width: 100%;
+  padding: 6px 7px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  box-shadow: var(--shadow-sm);
+}
+
+.cl-moment-event-tile__card strong {
+  font-size: var(--fs-caption);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.cl-moment-event-tile__card time {
+  font-size: var(--fs-meta);
+  line-height: 1.15;
+  color: var(--text-2);
+}

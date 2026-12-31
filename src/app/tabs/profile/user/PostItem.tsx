@@ -33,6 +33,7 @@ import SendPostModal from "@/app/widgets/modals/CreatePost/SendPostModal";
 import SharePostButton from "./SharePostButton";
 import CreateMomentModal from "@/app/tabs/moments/CreateMomentModal";
 import LoadedPostItem from "./LoadedPostItem";
+import UnavailablePostMessage from "@/app/tabs/messenger/partials/UnavailablePostMessage";
 import FittedPostMedia from "./FittedPostMedia";
 import VideoPlayer from "@/app/reusables/VideoPlayer";
 import { motion, useInView } from "framer-motion";
@@ -266,6 +267,7 @@ function PostItem({
 
   if (!communityAccessible || postState.deleted_at || (!show_archived && postState.is_archived) ||
       (!readOnly && postState.community && postState.approval != null && postState.approval !== 1)) {
+    if (embedded) return <UnavailablePostMessage scene={isScene} />;
     return (
       <div className="cl-post-item-unavailable tw-flex tw-flex-col tw-gap-[15px] tw-w-full tw-h-auto tw-min-h-[200px] tw-items-center tw-justify-center">
         <BsFileEarmarkExcel
@@ -595,7 +597,6 @@ function PostItem({
             <FeedReasonBanner reason={mp.feed_reason} />
           )}
           {postHeader}
-          {eventContent}
           <div
             className={`tw-w-full tw-flex tw-flex-col tw-items-center tw-gap-[10px] ${postState.content_type === "event" ? "" : "tw-min-h-[35px]"} tw-justify-center`}
           >
@@ -637,6 +638,7 @@ function PostItem({
                 See less
               </button>
             )}
+            {eventContent}
             {togglePostCarousel && (
               <Modal
                 component={
@@ -822,7 +824,6 @@ function PostItem({
                       <div
                         className={`tw-w-full tw-px-[25px] tw-flex tw-flex-col tw-items-center tw-gap-[10px] tw-min-h-[35px] tw-justify-center`}
                       >
-                        {eventContent}
                         <div
                           ref={textContainerRef}
                           className={`tw-w-full tw-flex tw-justify-center ${minimizedCaption
@@ -864,6 +865,7 @@ function PostItem({
                               See less
                             </button>
                           )}
+                        {eventContent}
                         {postState.is_shared &&
                           references.map((mpu: any, i: number) => {
                             return (

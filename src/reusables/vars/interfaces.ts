@@ -1267,6 +1267,7 @@ export interface IMomentPreview {
   thumbnail: string | null;
   media_type: string | null;
   shared_preview?: ISharedPreview | null;
+  event_preview?: { title: string; starts_at: string } | null;
   /** Encoded on the device: see IMomentMediaDetails (thumbnail is then the poster). */
   source?: "photo" | "video" | null;
   has_audio?: boolean | null;

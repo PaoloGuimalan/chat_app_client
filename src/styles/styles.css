@@ -5405,6 +5405,29 @@ input:checked + .slider:before {
   border-top: 1px solid var(--border);
 }
 
+.cl-message-post-unavailable {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-body-sm);
+  font-weight: 600;
+}
+
+.cl-post-message-embed:has(> .cl-message-post-unavailable) { width: fit-content; }
+
+.cl-message-post-unavailable__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+}
+
 .cl-post-message-open:hover,
 .cl-post-message-open:focus-visible {
   text-decoration: underline;

@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { useSelector } from "react-redux";
+import { MdFlag } from "react-icons/md";
 import { Icon } from "./primitives";
 import {
   isUserOnline,
@@ -82,8 +83,8 @@ export function PageFlag({
 }) {
   if (!(is ?? realmType === "page")) return null;
   return (
-    <span title="Page" style={{ display: "inline-flex", flex: "none" }}>
-      <Icon n="flag" s={size} c="var(--text-3)" />
+    <span role="img" aria-label="Page" title="Page" style={{ display: "inline-flex", flex: "none" }}>
+      <MdFlag size={size} color="var(--text-3)" aria-hidden="true" />
     </span>
   );
 }
