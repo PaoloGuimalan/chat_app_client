@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Icon, PageFlag } from "@/reusables/design";
-import { MdGroups, MdOutlineHandshake, MdSmartToy } from "react-icons/md";
+import { MdEventNote, MdGroups, MdOutlineHandshake, MdSmartToy } from "react-icons/md";
 import { RiVerifiedBadgeFill } from "react-icons/ri";
 import { calendarApi, eventHostingRealm, eventHref, type CalendarEvent, type EventHost } from "./calendarApi";
 import "./eventAnnouncement.css";
@@ -96,21 +96,48 @@ export function EventAnnouncementStatus({ children }: { children: React.ReactNod
   return <div role="status" className="cl-event-unavailable"><Icon n="event" s={18} />{children}</div>;
 }
 
+function eventMessageReference(content: unknown) {
+  return content && typeof content === "object" && "event_id" in content &&
+    typeof content.event_id === "string" && content.event_id ? content : null;
+}
+
+function eventMessageSnapshot(reference: object, id: string) {
+  const event = "event" in reference ? reference.event as CalendarEvent | null : null;
+  return event?.id === id && typeof event.title === "string" && event.title.trim() ? event : null;
+}
+
+export function eventMessageReplySummary(content: unknown, deleted = false) {
+  if (deleted) return "Message deleted";
+  const reference = eventMessageReference(content);
+  if (!reference) return "Event unavailable";
+  if (!("event" in reference)) return "Shared an event";
+  return eventMessageSnapshot(reference, String(reference.event_id))?.title || "Event unavailable";
+}
+
+export function EventMessageQuote({ content, yourReply }: { content: unknown; yourReply: boolean }) {
+  return <div className="div_messages_result_reply">
+    <div className="cl-message-bubble cl-message-bubble--quote cl-event-message-quote" data-own={yourReply}>
+      <MdEventNote size={18} aria-hidden="true" />
+      <div><span className="cl-event-quote-label">Event</span>
+        <strong className="ellipsis-2-lines">{eventMessageReplySummary(content)}</strong>
+      </div>
+    </div>
+  </div>;
+}
+
 export function EventMessageCard({ content, renderNote }: {
   content: unknown;
   renderNote?: (note: string) => React.ReactNode;
 }) {
-  if (!content || typeof content !== "object" || !("event_id" in content) ||
-      typeof content.event_id !== "string" || !content.event_id) {
-    return <EventAnnouncementStatus>Event unavailable</EventAnnouncementStatus>;
-  }
-  const eventId = content.event_id;
-  if ("event" in content) {
-    const event = content.event as CalendarEvent | null;
-    return event?.id === eventId && typeof event.title === "string"
-      ? <><EventAnnouncement event={event} />{("shared_event" in content && content.shared_event === true &&
-          "text" in content && typeof content.text === "string" && content.text.trim()) &&
-          renderNote?.(content.text)}</>
+  const reference = eventMessageReference(content);
+  if (!reference) return <EventAnnouncementStatus>Event unavailable</EventAnnouncementStatus>;
+  const eventId = String(reference.event_id);
+  if ("event" in reference) {
+    const event = eventMessageSnapshot(reference, eventId);
+    return event
+      ? <><EventAnnouncement event={event} />{("shared_event" in reference && reference.shared_event === true &&
+          "text" in reference && typeof reference.text === "string" && reference.text.trim()) &&
+          renderNote?.(reference.text)}</>
       : <EventAnnouncementStatus>Event unavailable</EventAnnouncementStatus>;
   }
   return <LegacyEventMessageCard key={eventId} eventId={eventId} />;

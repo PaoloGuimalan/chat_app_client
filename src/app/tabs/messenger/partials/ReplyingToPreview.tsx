@@ -6,6 +6,7 @@ import VoiceMessagePlayer from "./VoiceMessagePlayer";
 import VideoPlayer from "@/app/reusables/VideoPlayer";
 import FileMessageCard from "./FileMessageCard";
 import { messageFileUrl } from "./fileMessage";
+import { EventMessageQuote } from "@/app/calendar/EventAnnouncement";
 
 // A quote draws its message the way the message itself is drawn. Text and
 // voice quotes are tinted by whether the QUOTED message was yours - same
@@ -72,7 +73,9 @@ function ReplyingToPreview({
         </motion.div>
       );
     } else {
-      if (cnvs.messageType == "text") {
+      if (cnvs.messageType === "event") {
+        return <EventMessageQuote content={cnvs.content} yourReply={yourReply} />;
+      } else if (cnvs.messageType == "text") {
         return (
           <motion.div className="div_messages_result_reply tw-items-center">
             <motion.div

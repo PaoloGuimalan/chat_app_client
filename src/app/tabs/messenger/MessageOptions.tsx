@@ -83,6 +83,9 @@ function MessageOptions({
           </div>
         ) : (
           <button
+            type="button"
+            aria-label="Delete message"
+            title="Delete"
             onClick={() => {
               DeleteMessageProcess();
             }}
@@ -92,6 +95,9 @@ function MessageOptions({
           </button>
         ))}
       <button
+        type="button"
+        aria-label="Reply to message"
+        title="Reply"
         onClick={() => {
           setisReplying();
         }}

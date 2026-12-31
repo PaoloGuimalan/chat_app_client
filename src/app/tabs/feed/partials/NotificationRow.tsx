@@ -62,7 +62,10 @@ function NotificationRow({
   // Bold sender name + the stored sentence. The details text starts with
   // the sender's @handle ("@maria reacted ..."), so strip it when we can
   // show the real display name instead - graceful fallback otherwise.
-  const senderName = n.fromUser?.display_name || n.content.headline;
+  const isEventAnnouncement = n.type === "event_post_created";
+  const senderName = isEventAnnouncement
+    ? n.content.headline?.trim() || "New event"
+    : n.fromUser?.display_name || n.content.headline;
   const isEvent = n.type.startsWith("event_") || n.redirects?.some((redirect) => redirect.type === "event");
   let details = n.content.details || "";
   if (n.fromUser?.handle) {
@@ -190,15 +193,15 @@ function NotificationRow({
         {/* Keep the name, verification and realm marker on one shared baseline. */}
         <span className="cl-notification-sender">
           <span style={{ fontWeight: 700, color: "var(--text)" }}>{senderName}</span>
-          {n.fromUser?.is_verified && <Icon n="verified" s={13} c="var(--brand)" />}
-          {n.fromUser?.type === "realm" && (
+          {!isEventAnnouncement && n.fromUser?.is_verified && <Icon n="verified" s={13} c="var(--brand)" />}
+          {!isEventAnnouncement && n.fromUser?.type === "realm" && (
             n.fromUser.realm_type === "community" ? (
               <span role="img" aria-label="Community" title="Community">
                 <Icon n="groups" s={18} c="var(--text-3)" />
               </span>
             ) : <PageFlag is size={13} />
           )}
-          {n.fromUser?.type === "bot" && <BotFlag is size={13} />}
+          {!isEventAnnouncement && n.fromUser?.type === "bot" && <BotFlag is size={13} />}
         </span>{" "}
         <span style={{ color: "var(--text-2)" }}>{details}</span>
         <div

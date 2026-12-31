@@ -67,6 +67,7 @@ import ContentHandler from "./partials/ContentHandler";
 import { endsSenderRun, startsSenderRun } from "@/reusables/hooks/messageRuns";
 import MessageContent from "./partials/MessageContent";
 import { messagePreviewText } from "./partials/messagepreview";
+import { eventMessageReplySummary } from "@/app/calendar/EventAnnouncement";
 import TabAudioVisualizerCanvas from "./partials/TabAudioVisualizerCanvas";
 import TabAudioVisualizerControl from "./partials/TabAudioVisualizerControl";
 import {
@@ -2157,7 +2158,9 @@ function Conversation({
                 </span>
                 <span className="cl-text-caption tw-font-inter tw-w-full tw-text-left ellipsis-3-lines">
                   {isReplying.isReply &&
-                    (replyingToMessage?.messageType === "text" ? (
+                    (replyingToMessage?.messageType === "event" ? (
+                      eventMessageReplySummary(replyingToMessage.content, replyingToMessage.isDeleted)
+                    ) : replyingToMessage?.messageType === "text" ? (
                       // Raw message content straight into innerHTML before
                       // this - see the note in ReplyingToPreview. The composer
                       // strip is one clipped line, so it takes the plain-text

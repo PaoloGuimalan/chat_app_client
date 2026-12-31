@@ -352,6 +352,7 @@ function ContentHandler({
   // server-built as `postcard`, is the whole message. Older stored sends (an
   // empty text reply to a post) still take the same path via replyCard.
   const isPostMessage = cnvs.messageType === "post";
+  const isEventMessage = cnvs.messageType === "event";
   const livePostId = typeof cnvs.content === "string" ? cnvs.content.trim() : "";
   const postCard: ReplyTargetCard | null = isPostMessage
     ? cnvs.postcard ?? (livePostId ? {
@@ -365,6 +366,7 @@ function ContentHandler({
   const isCardOnly =
     !!postCard ||
     (!!replyCard && replyCard.type !== "message" && !String(cnvs.content ?? "").trim());
+  const hasCardBubble = isCardOnly || isEventMessage;
   const isSceneShare = cnvs.postType === "scene";
 
   const renderReplyLabel = () => {
@@ -574,29 +576,7 @@ function ContentHandler({
       </motion.div>
     );
   } else {
-    if (cnvs.messageType === "event") {
-      return <div ref={ref} data-message-id={cnvs.messageID} className="div_messages_result">
-        {renderSenderAvatar()}
-        <div className="cl-event-message" data-own={isCurrentUserSender}>
-          {renderSenderLabel()}
-          <EventMessageCard content={cnvs.content} renderNote={(note) => (
-            <div
-              className={`span_messages_result c1 cl-message-bubble cl-message-bubble--text cl-event-message-note tw-flex tw-flex-col tw-gap-[2px] ${isCurrentUserSender ? "cl-message-bubble--own" : ""} ${isChannelLike ? "cl-message-bubble--channel" : ""}`}
-              style={{
-                backgroundColor: isCurrentUserSender ? theme.primary : "var(--surface)",
-                border: `1px solid ${isCurrentUserSender ? theme.primary : "var(--border)"}`,
-                color: isCurrentUserSender ? "white" : "var(--text)",
-              }}
-            >
-              <MessageContent content={note} members={members ?? []} commands={commands ?? []} />
-              <span className={`cl-message-time${isCurrentUserSender ? "" : " cl-message-time--incoming"}`}>
-                {formatMessageClock(cnvs.messageDate)}
-              </span>
-            </div>
-          )} />
-        </div>
-      </div>;
-    } else if (cnvs.messageType == "text" || isPostMessage) {
+    if (cnvs.messageType === "text" || isPostMessage || isEventMessage) {
       return (
         <motion.div
           ref={ref}
@@ -631,7 +611,8 @@ function ContentHandler({
                   ? "flex-end"
                   : "flex-start",
             }}
-            className="tw-flex tw-flex-col tw-w-fit tw-max-w-[70%]"
+            className={isEventMessage ? "cl-event-message" : "tw-flex tw-flex-col tw-w-fit tw-max-w-[70%]"}
+            data-own={isEventMessage ? isCurrentUserSender : undefined}
           >
             {renderSenderLabel()}
             {renderReplyLabel()}
@@ -685,8 +666,8 @@ function ContentHandler({
               // and this class is what lets the stylesheet know that. Everyone
               // else's bubble is var(--surface) and needs no such treatment.
               className={`span_messages_result c1 cl-message-bubble cl-message-bubble--text ${
-                isCurrentUserSender && !isCardOnly ? "cl-message-bubble--own" : ""
-              } ${isCardOnly ? "cl-message-bubble--card-only" : ""} ${
+                isCurrentUserSender && !hasCardBubble ? "cl-message-bubble--own" : ""
+              } ${hasCardBubble ? "cl-message-bubble--card-only" : ""} ${
                 isChannelLike ? "cl-message-bubble--channel" : ""
               } tw-mb-[7px] tw-flex tw-flex-col tw-gap-[2px]`}
             >
@@ -697,10 +678,24 @@ function ContentHandler({
                 wall of text. `MessageContent` renders it as elements and keeps
                 what the old pipeline did for mentions and bare URLs.
               */}
-              {messageCard && (
+              {isEventMessage && (
+                <EventMessageCard content={cnvs.content} renderNote={(note) => (
+                  <div
+                    className={`span_messages_result c1 cl-message-bubble cl-message-bubble--text cl-event-message-note ${isCurrentUserSender ? "cl-message-bubble--own" : ""} ${isChannelLike ? "cl-message-bubble--channel" : ""}`}
+                    style={{
+                      backgroundColor: isCurrentUserSender ? theme.primary : "var(--surface)",
+                      border: `1px solid ${isCurrentUserSender ? theme.primary : "var(--border)"}`,
+                      color: isCurrentUserSender ? "white" : "var(--text)",
+                    }}
+                  >
+                    <MessageContent content={note} members={members ?? []} commands={commands ?? []} />
+                  </div>
+                )} />
+              )}
+              {!isEventMessage && messageCard && (
                 <ReplyTargetPreview card={messageCard} yourReply={isCurrentUserSender} asMessage scene={isSceneShare} />
               )}
-              {!isCardOnly && (
+              {!hasCardBubble && (
                 <MessageContent
                   // A post message without its card (an older server) says
                   // what it is rather than showing the post id.
@@ -714,7 +709,7 @@ function ContentHandler({
               )}
               <span
                 className={`cl-message-time ${
-                  cnvs.sender == authentication.user.entity_id && !isCardOnly
+                  isCurrentUserSender && !hasCardBubble
                     ? ""
                     : "cl-message-time--incoming"
                 }`}

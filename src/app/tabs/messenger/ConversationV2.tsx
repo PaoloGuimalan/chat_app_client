@@ -2,6 +2,7 @@ import { hasRoleManagementCapabilities } from "@/app/tabs/realms/manage/manageTa
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable react-hooks/exhaustive-deps */
 import { replyCardOf, replyTargetSummary, sentPostLabel } from "@/reusables/hooks/replyTargets";
+import { eventMessageReplySummary } from "@/app/calendar/EventAnnouncement";
 import {
   Fragment,
   memo,
@@ -2909,7 +2910,9 @@ function ConversationV2({
                         )}`)}
                 </span>
                 <span className="cl-text-caption tw-font-inter tw-w-full tw-text-left ellipsis-3-lines">
-                  {(replyingToMessage?.messageType === "post" ? (
+                  {(replyingToMessage?.messageType === "event" ? (
+                      eventMessageReplySummary(replyingToMessage.content, replyingToMessage.isDeleted)
+                    ) : replyingToMessage?.messageType === "post" ? (
                       // A post sent with no note: say which post.
                       (replyingToMessage as any)?.postcard
                         ? replyTargetSummary((replyingToMessage as any).postcard)
