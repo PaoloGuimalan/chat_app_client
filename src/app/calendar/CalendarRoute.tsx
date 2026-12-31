@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { useTheme } from "@/reusables/design";
 import { getActiveAvatar } from "@/reusables/hooks/reusable";
 import type { AuthenticationInterface } from "@/reusables/vars/interfaces";
-import { CALENDAR_PATH, calendarApi, eventError, eventHref, eventHttpStatus, useCalendarAvailability } from "./calendarApi";
+import { CALENDAR_PATH, calendarApi, eventError, eventHref, eventHttpStatus } from "./calendarApi";
 import type { CalendarEvent, EditableEvent } from "./calendarApi";
 import { deviceZone, initialComposerDay } from "./calendarDates";
 import { CalendarScreen } from "./CalendarScreen";
@@ -114,9 +114,7 @@ export function CalendarRoute({ mobile }: { mobile: boolean }) {
     realmId: active?.is_switched ? active.realm_id : null,
   };
   const profile = useMatch("/events/profile/:entityId");
-  const { availability, retry } = useCalendarAvailability(!profile);
   const create = Boolean(useMatch("/calendar/new"));
-  const calendar = Boolean(useMatch("/calendar"));
   const event = useMatch("/events/:id");
   const alias = useMatch("/calendar/:id");
   const editing = useMatch("/events/:id/edit");
@@ -130,31 +128,17 @@ export function CalendarRoute({ mobile }: { mobile: boolean }) {
 
   if (profile?.params.entityId) {
     contents = <ProfileEventsPage key={identity.id + ":" + profile.params.entityId} entityId={profile.params.entityId} mobile={mobile} />;
-  } else if (availability === "enabled" && create) {
+  } else if (create) {
     contents = <EventComposer key={identity.id} identity={identity} account={account} zone={zone} mobile={mobile}
       day={initialComposerDay(params.get("date"), zone)} onlyOccurrence={false}
       onClose={() => navigate(returnTo)} onSave={(saved) => navigate(eventHref(saved.id, saved.occurrence_id), {
         replace: true, state: { calendarReturn: returnTo },
       })} />;
-  } else if (availability === "enabled" && id) {
+  } else if (id) {
     contents = <EventRoute key={identity.id + ":" + location.pathname + ":" + slot} id={id} slot={slot} editing={Boolean(editing)}
       onlyOccurrence={params.get("scope") === "occurrence"} identity={identity} account={account} zone={zone} mobile={mobile} returnTo={returnTo} />;
-  } else if (calendar && (availability === "enabled" || availability === "checking")) {
-    contents = <CalendarScreen key={identity.id} identity={identity} mobile={mobile} zone={zone}
-      checkingAccess={availability === "checking"} />;
   } else {
-    const checking = availability === "checking";
-    contents = <>
-      {mobile && <Header title="Calendar" onBack={() => navigate("/user")} />}
-      <div className="ev-body">
-        {!mobile && <div className="ev-page-heading"><h1>Calendar</h1></div>}
-        <div className="ev-surface ev-pad ev-stack ev-route-feedback">
-          <p role={checking ? "status" : "alert"}>{checking ? "Loading calendar…" : availability === "error"
-            ? "Couldn’t check calendar access." : "Calendar is unavailable."}</p>
-          {availability === "error" && <div><Button look="soft" onClick={retry}>Try again</Button></div>}
-        </div>
-      </div>
-    </>;
+    contents = <CalendarScreen key={identity.id} identity={identity} mobile={mobile} zone={zone} />;
   }
 
   return <div className={"cl-redesign cl-calendar" + (mobile ? " cl-calendar-mobile" : "")} data-theme={theme}>{contents}</div>;

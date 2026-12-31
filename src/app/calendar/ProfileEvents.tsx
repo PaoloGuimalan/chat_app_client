@@ -35,6 +35,8 @@ export function ProfileEventsWidget({ entityId }: { entityId: string }) {
 
 function ProfileEventsPreview({ entityId }: { entityId: string }) {
   const [events, setEvents] = useState<ProfileEvent[]>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const location = useLocation();
   const listHref = "/events/profile/" + encodeURIComponent(entityId);
   const zone = deviceZone();
@@ -42,17 +44,20 @@ function ProfileEventsPreview({ entityId }: { entityId: string }) {
     const controller = new AbortController();
     void calendarApi.profileEvents(entityId, "all", 1, 2, controller.signal).then((data) => {
       if (!controller.signal.aborted) setEvents(data.results);
-    }).catch(() => {});
+    }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [entityId]);
-  if (!events) return null;
+  }, [entityId, attempt]);
 
-  return <section className={"cl-profile-surface cl-profile-events" + (events.length ? " cl-profile-events--populated" : "")} aria-label="Upcoming events">
+  return <section className={"cl-profile-surface cl-profile-events" + (events?.length === 0 ? "" : " cl-profile-events--populated")} aria-label="Upcoming events">
     <header className="cl-profile-events__header">
       <h2><CalendarDays size={17} aria-hidden="true" /> Events</h2>
       <Link to={listHref}>View more</Link>
     </header>
-    {events.length ? <div className="cl-profile-events__rows">
+    {failed ? <div className="cl-profile-events__feedback">
+      <span role="status">Couldn’t load events</span><button type="button" onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Retry</button>
+    </div> : events === undefined ? <div className="cl-profile-events__rows">
+      <div className="cl-profile-events__skeleton" role="status" aria-label="Loading upcoming events"><i /><i /></div>
+    </div> : events.length ? <div className="cl-profile-events__rows">
       {events.map((event) => <Link className="cl-profile-events__row" key={event.id} to={eventHref(event.id, event.occurrence_id)}
         state={{ calendarReturn: location.pathname }}>
         <span><strong>{event.title}</strong><small>{eventTime(event, zone)}</small></span><ChevronRight size={15} aria-hidden="true" />

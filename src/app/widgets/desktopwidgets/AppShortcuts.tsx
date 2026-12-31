@@ -6,10 +6,7 @@ import { HScrollRail } from "@/reusables/design";
 import { SET_PAGE_MODAL } from "@/redux/types";
 import Settings from "@/app/tabs/settings/Settings";
 import { CalendarDays } from "lucide-react";
-import { useRef } from "react";
-import { CALENDAR_PATH, probeCalendar } from "@/app/calendar/calendarApi";
-import { notify } from "@/reusables/hooks/errormessages";
-import store from "@/redux/store";
+import { CALENDAR_PATH } from "@/app/calendar/calendarApi";
 import "../../../styles/account-menu.css";
 
 export default function AppShortcuts({
@@ -29,26 +26,6 @@ export default function AppShortcuts({
   );
   const username = useSelector((state: any) => state.authentication.user.username);
   const allowed = useSelector((state: any) => state.authentication.allowed_modules as string[]);
-  const checkingCalendar = useRef(false);
-
-  async function openCalendar() {
-    if (checkingCalendar.current) return;
-    const authentication = store.getState().authentication;
-    if (!authentication.auth) return;
-    const entity = authentication.active_entity_context?.id || authentication.user.entity_id;
-    checkingCalendar.current = true;
-    try {
-      const availability = await probeCalendar(entity, true);
-      if (store.getState().authentication !== authentication) return;
-      if (availability === "enabled") {
-        navigate(CALENDAR_PATH);
-        onNavigate?.();
-      } else if (availability === "disabled") notify("warning", "Calendar is not available yet.");
-      else notify("error", "Couldn’t check Calendar access. Try again.");
-    } finally {
-      checkingCalendar.current = false;
-    }
-  }
   const items = [
     ...(!hideSettings
       ? [
@@ -84,10 +61,6 @@ export default function AppShortcuts({
       title={item.route || layout === "rail" ? item.name : "Coming soon"}
       onClick={() => {
         if (!item.route) return;
-        if (item.route === CALENDAR_PATH) {
-          void openCalendar();
-          return;
-        }
         if (item.route === "/studio/") {
           window.location.assign(item.route);
           onNavigate?.();

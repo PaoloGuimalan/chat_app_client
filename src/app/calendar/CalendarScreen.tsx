@@ -16,11 +16,10 @@ export interface CalendarIdentity { id: string; name: string; profile?: string |
 type Result = { key: string; events: CalendarEvent[]; error: string };
 type CalendarDataSource = typeof calendarApi.list;
 
-export function CalendarScreen({ identity, mobile, zone, checkingAccess = false, loadEvents = calendarApi.list }: {
+export function CalendarScreen({ identity, mobile, zone, loadEvents = calendarApi.list }: {
   identity: CalendarIdentity;
   mobile: boolean;
   zone: string;
-  checkingAccess?: boolean;
   loadEvents?: CalendarDataSource;
 }) {
   const navigate = useNavigate();
@@ -53,7 +52,6 @@ export function CalendarScreen({ identity, mobile, zone, checkingAccess = false,
   const end = calendarMidnight(endDay, zone);
   const rangeKey = [identity.id, start, end, scope, attempt].join(":");
   useEffect(() => {
-    if (checkingAccess) return;
     const request = new AbortController();
     void loadEvents(start, end, scope, request.signal).then((events) => {
       if (!request.signal.aborted) setResult({ key: rangeKey, events, error: "" });
@@ -64,7 +62,7 @@ export function CalendarScreen({ identity, mobile, zone, checkingAccess = false,
       });
     });
     return () => request.abort();
-  }, [checkingAccess, rangeKey, start, end, scope, loadEvents]);
+  }, [rangeKey, start, end, scope, loadEvents]);
 
   const active = result?.key === rangeKey ? result : undefined;
   const firstKey = dateKey(firstCell);
@@ -98,7 +96,7 @@ export function CalendarScreen({ identity, mobile, zone, checkingAccess = false,
     <Row key={eventKey(event)} title={event.title} mark={<Glyph />} onClick={() => open(event)}
       detail={eventRange(event.starts_at, event.ends_at, zone) + " · " + event.host.name} />
   ))}</div>;
-  const pending = checkingAccess || !active;
+  const pending = !active;
   const failure = active?.error;
   const placeholders = <div className="ev-loading-lines" aria-hidden="true"><i /><i /></div>;
   const dayPanel = <aside className="ev-surface ev-pad ev-daypanel">
@@ -183,7 +181,7 @@ export function CalendarScreen({ identity, mobile, zone, checkingAccess = false,
   const identityLine = <div className="ev-row ev-calendar-identity" aria-label="Active identity">
     <EventAvatar name={identity.name} profile={identity.profile} /><span>{identity.name}</span>
   </div>;
-  const newEvent = <Button look="primary" icon={Plus} onClick={create} disabled={checkingAccess}>New event</Button>;
+  const newEvent = <Button look="primary" icon={Plus} onClick={create}>New event</Button>;
   return <>
     {mobile && <Header title="Calendar" onBack={() => navigate("/user")}>
       <div className="ev-actions">

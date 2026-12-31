@@ -98,3 +98,13 @@
 .writing-quill .ql-editor blockquote[class*="ql-indent-"]:not(.ql-direction-rtl){padding-left:calc(16px + var(--writing-editor-indent,0px))}
 .writing-body.ql-editor [class*="ql-indent-"]:not(.ql-direction-rtl){padding-left:var(--writing-reader-indent,0px)}
 .writing-body.ql-editor blockquote[class*="ql-indent-"]:not(.ql-direction-rtl){margin-left:var(--writing-reader-indent,0px);padding-left:12px}
+
+.writing-page button.notes-editor-close { display: none; }
+@media (min-width: 800px) {
+  .notes-editor-head { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .notes-editor-head .writing-reader-actions { grid-area: 1 / 1; justify-self: start; }
+  .notes-editor-head .writing-status { grid-area: 1 / 2; }
+  .writing-page button.notes-editor-back { display: none; }
+  .writing-page button.notes-editor-close { display: inline-flex; grid-area: 1 / 3; justify-self: end; width: 34px; height: 34px; padding: 6px; }
+  .writing-page button.notes-editor-close:hover:enabled { background: var(--surface-2); }
+}

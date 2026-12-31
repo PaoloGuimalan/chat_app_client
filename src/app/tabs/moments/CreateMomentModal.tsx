@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import Modal from "@/app/reusables/Modal";
 import { EventAnnouncement, EventAnnouncementStatus } from "@/app/calendar/EventAnnouncement";
+import { eventShareReference, type CalendarEvent } from "@/app/calendar/calendarApi";
 import PostItem from "@/app/tabs/profile/user/PostItem";
 import VideoPlayer from "@/app/reusables/VideoPlayer";
 import { Avatar, Btn, Icon, SegTabs, Toggle } from "@/reusables/design";
@@ -178,9 +179,11 @@ export function SharedPostCard({
 function CreateMomentModal({
   onClose,
   sharedPost = null,
+  sharedEvent,
 }: {
   onClose: () => void;
   sharedPost?: IPost | null;
+  sharedEvent?: CalendarEvent;
 }) {
   const dispatch = useDispatch();
   const authentication: AuthenticationInterface = useSelector(
@@ -193,7 +196,7 @@ function CreateMomentModal({
   const screenWidth: number = useSelector((state: any) => state.screensizelistener?.W ?? window.innerWidth);
   const compact = screenWidth < 760;
 
-  const [kind, setKind] = useState<MomentKind>(sharedPost ? "shared" : "photo");
+  const [kind, setKind] = useState<MomentKind>(sharedPost || sharedEvent ? "shared" : "photo");
   const [file, setFile] = useState<File | null>(null);
   const [caption, setCaption] = useState("");
   const [audience, setAudience] = useState<EphemeralAudience>(
@@ -228,7 +231,7 @@ function CreateMomentModal({
   };
 
   const switchKind = (next: string) => {
-    if (next === "shared" && !sharedPost) return;
+    if (next === "shared" && !sharedPost && !sharedEvent) return;
     if (next !== kind) setFile(null);
     setKind(next as MomentKind);
   };
@@ -237,7 +240,7 @@ function CreateMomentModal({
   const ready =
     !sharing &&
     captionLength <= MOMENT_CAPTION_MAX_LENGTH &&
-    (kind === "shared" ? !!sharedPost : !!file);
+    (kind === "shared" ? Boolean(sharedPost || sharedEvent) : !!file);
 
   const share = async () => {
     if (!ready) return;
@@ -259,6 +262,7 @@ function CreateMomentModal({
       await CreateMomentRequest({
         reference,
         sharedPostID: kind === "shared" ? sharedPost?.post_id : null,
+        sharedEvent: kind === "shared" && sharedEvent ? eventShareReference(sharedEvent) : undefined,
         caption: caption.trim(),
         privacy: audience,
         allowReplies,
@@ -323,9 +327,10 @@ function CreateMomentModal({
               ) : (
                 <img src={previewUrl} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
               ))}
-              {kind === "shared" && sharedPost && (
+              {kind === "shared" && (sharedPost || sharedEvent) && (
                 <div style={{ position: "absolute", left: 20, right: 20, top: "50%", transform: "translateY(-50%)" }}>
-                  <SharedPostCard post={sharedPost} compact />
+                  {sharedEvent ? <EventAnnouncement event={sharedEvent} showActions={false} />
+                    : sharedPost && <SharedPostCard post={sharedPost} compact />}
                 </div>
               )}
               <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,rgba(0,0,0,.4),rgba(0,0,0,0) 22%,rgba(0,0,0,0) 70%,rgba(0,0,0,.45))", pointerEvents: "none" }} />
@@ -390,7 +395,7 @@ function CreateMomentModal({
               tabs={[
                 { key: "photo", label: "Photo", icon: "image" },
                 { key: "video", label: "Video", icon: "videocam" },
-                ...(sharedPost ? [{ key: "shared", label: sharedPost.content_type === "scene" ? "Share a Scene" : "Share a post", icon: "repeat" }] : []),
+                ...(sharedEvent || sharedPost ? [{ key: "shared", label: sharedEvent ? "Share an event" : sharedPost?.content_type === "scene" ? "Share a Scene" : "Share a post", icon: "repeat" }] : []),
               ]}
               value={kind}
               onChange={switchKind}

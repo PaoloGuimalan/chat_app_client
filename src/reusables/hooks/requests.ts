@@ -1852,7 +1852,8 @@ const GetSendPostTargetsRequest = async (q: string): Promise<SendPostTargets> =>
  * fails.
  */
 const SendPostRequest = async (params: {
-  postID: string;
+  postID?: string;
+  sharedEvent?: import("@/app/calendar/calendarApi").EventShareReference;
   targets: SendPostTarget[];
   content?: string;
 }): Promise<{
@@ -3925,6 +3926,7 @@ const CreateMomentRequest = async (params: {
     name?: string;
   } | null;
   sharedPostID?: string | null;
+  sharedEvent?: import("@/app/calendar/calendarApi").EventShareReference;
   caption: string;
   privacy: EphemeralAudience;
   allowReplies: boolean;
@@ -3937,6 +3939,7 @@ const CreateMomentRequest = async (params: {
           content: {
             reference: params.reference ?? undefined,
             sharedPostID: params.sharedPostID ?? undefined,
+            sharedEvent: params.sharedEvent,
             data: params.caption,
           },
           privacy: { status: params.privacy },

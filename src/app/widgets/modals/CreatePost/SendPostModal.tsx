@@ -106,19 +106,21 @@ function TargetRow({
 function SendPostModal({
   postID,
   postType,
+  sharedEvent,
   onClose,
 }: {
   /** The post to send. Left out, this is "New message". */
   postID?: string;
   postType?: string;
+  sharedEvent?: import("@/app/calendar/calendarApi").EventShareReference;
   onClose: () => void;
 }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const isPost = !!postID;
+  const isPost = Boolean(postID || sharedEvent);
   const isScene = postType === "scene";
-  const postLabel = isScene ? "Scene" : "Post";
-  const sendFailed = `We couldn't send this ${isScene ? "Scene" : "post"}.`;
+  const postLabel = sharedEvent ? "Event" : isScene ? "Scene" : "Post";
+  const sendFailed = sharedEvent ? "We couldn't send this event." : `We couldn't send this ${isScene ? "Scene" : "post"}.`;
   const modalTitle = isScene ? "Send Scene in message" : isPost ? "Send in message" : "New message";
 
   const [query, setQuery] = useState("");
@@ -211,13 +213,14 @@ function SendPostModal({
     if (!canSend) return;
     setSending(true);
 
-    if (!postID) {
+    if (!isPost) {
       sendMessage().finally(() => setSending(false));
       return;
     }
 
     SendPostRequest({
       postID,
+      sharedEvent,
       targets: selected.map((s) => s.target),
       content: note.trim(),
     })

@@ -21,4 +21,5 @@
 .cl-event-link:hover { filter: brightness(0.94); }
 .cl-event-message { flex: 1 1 auto; max-width: min(340px, 100%); min-width: 0; }
 .cl-event-message[data-own=true] { margin-left: auto; }
+.cl-event-message-note { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cl-event-unavailable { display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 9px; background: var(--surface); color: var(--text-2); }

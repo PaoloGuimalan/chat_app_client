@@ -31,6 +31,12 @@ export interface EventHost {
   profile: string | null;
 }
 
+export type EventShareReference = { event_id: string; occurrence_id?: string | null };
+
+export function eventShareReference(event: CalendarEvent): EventShareReference {
+  return { event_id: event.id, occurrence_id: event.occurrence_id };
+}
+
 export interface CalendarEvent {
   id: string;
   occurrence_id: string | null;

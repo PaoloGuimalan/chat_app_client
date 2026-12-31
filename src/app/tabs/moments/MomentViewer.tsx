@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Avatar, Icon, useTheme } from "@/reusables/design";
+import { EventAnnouncement, EventAnnouncementStatus } from "@/app/calendar/EventAnnouncement";
 import {
   DeletePostRequest,
   GetEntityMomentsRequest,
@@ -88,7 +89,7 @@ const mediaOf = (post: IPost | undefined) =>
   post?.references?.[0] as any | undefined;
 
 const isSharedMoment = (post: IPost | undefined) =>
-  post?.file_type === "shared_post";
+  post?.file_type === "shared_post" || post?.file_type === "shared_event";
 
 /** The ring around the author: how far through their moments you are. */
 function ProgressRing({
@@ -268,11 +269,12 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
       : `/${authentication.user.username}`;
   const archivePath = `${actingProfilePath}?feed=archives`;
   const current = moments?.[index];
-  const sharedId = isSharedMoment(current) ? mediaOf(current)?.reference : undefined;
+  const directEvent = current?.file_type === "shared_event";
+  const sharedId = current?.file_type === "shared_post" ? mediaOf(current)?.reference : undefined;
   const sharedPost = sharedId ? sharedPosts[sharedId] : undefined;
   const sharedScene = sharedPost?.content_type === "scene";
   const sharedEvent = sharedPost?.content_type === "event";
-  const sharedKind = sharedScene ? "Scene" : sharedEvent ? "event post" : "post";
+  const sharedKind = sharedScene ? "a Scene" : directEvent ? "an event" : sharedEvent ? "an event post" : "a post";
   const author = current?.entity;
 
   const alert = (type: string, content: string) =>
@@ -768,7 +770,7 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
           style={{
             pointerEvents: "auto",
             maxHeight: "100%",
-            overflow: sharedScene || sharedEvent ? "auto" : "hidden",
+            overflow: sharedScene || sharedEvent || directEvent ? "auto" : "hidden",
           }}
           onClick={(e) => e.stopPropagation()}
           onPointerDown={event => { if (mobile) event.stopPropagation(); }}
@@ -779,7 +781,10 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
           } : undefined}
           onEndedCapture={sharedScene ? next : undefined}
         >
-          {sharedPost ? (
+          {directEvent ? (
+            current.event ? <EventAnnouncement event={current.event} /> :
+              <EventAnnouncementStatus>Event unavailable</EventAnnouncementStatus>
+          ) : sharedPost ? (
             <SharedPostCard
               post={sharedPost}
               onOpen={() => navigate(`/post/${sharedPost.post_id}`)}
@@ -1141,7 +1146,7 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
                   >
                     <Icon n={audience.icon} s={12} />
                     {audience.label}
-                    {isSharedMoment(current) ? ` · shared a ${sharedKind}` : ""} · posted{" "}
+                    {isSharedMoment(current) ? ` · shared ${sharedKind}` : ""} · posted{" "}
                     {timeAgoLabel(current.date_posted)} · {index + 1} of{" "}
                     {moments!.length}
                   </span>
@@ -1343,4 +1348,3 @@ function MomentViewer({ archive = false }: { archive?: boolean }) {
 }
 
 export default MomentViewer;
-

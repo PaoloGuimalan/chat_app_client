@@ -7,6 +7,8 @@ import { motion } from "framer-motion";
 import Skeleton from "react-loading-skeleton";
 import { Avatar, BotFlag, Btn, Icon, PageFlag } from "@/reusables/design";
 import { RiVerifiedBadgeFill } from "react-icons/ri";
+import { ChevronRight, Map } from "lucide-react";
+import "@/styles/community-profile.css";
 import CommunityName from "@/app/reusables/CommunityName";
 import { CommunityPostScope } from "@/app/reusables/CommunityPostScope";
 import ConfirmModal from "@/app/widgets/modals/ConfirmModal";
@@ -272,11 +274,6 @@ export default function CommunityProfile({
               )}
             </div>
             <div className="cl-profile-actions">
-              {authentication.auth && community.is_member && (
-                <button className={actionClass} onClick={() =>
-                  navigate(`/${encodeURIComponent(community.slug || community.realm_id)}/map`)
-                }>Open map</button>
-              )}
               {authentication.auth &&
                 ["owner", "admin", "moderator"].includes(
                   community.my_role || "",
@@ -344,6 +341,16 @@ export default function CommunityProfile({
               </span>
             </div>
           </section>
+          {authentication.auth && community.is_member && (
+            <button type="button" className="cl-profile-surface cl-community-map" onClick={() =>
+              navigate(`/${encodeURIComponent(community.slug || community.realm_id)}/map`)
+            }>
+              <span className="cl-community-map__icon"><Map size={20} aria-hidden="true" /></span>
+              <span className="cl-community-map__copy"><strong>Community map</strong>
+                <small>Explore places saved by this community</small></span>
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          )}
           {canRead && <ProfileEventsWidget entityId={community.entity_id} />}
         </div>
         <div className="cl-profile-page__feed tw-w-full tw-pb-[12px] tw-flex tw-flex-col tw-items-center tw-gap-[4px]">

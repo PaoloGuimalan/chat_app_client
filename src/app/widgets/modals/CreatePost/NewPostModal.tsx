@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { eventShareReference } from "@/app/calendar/calendarApi";
+import { EventAnnouncement } from "@/app/calendar/EventAnnouncement";
 import {
   getCommunity,
   listCommunities,
@@ -101,6 +103,7 @@ function TagName({ entity, size }: { entity: EntitySearchResult; size: number })
 
 export function NewPostModal({
   toShare,
+  sharedEvent,
   community: initialCommunity,
   sharePreviewData,
   withImage,
@@ -513,8 +516,9 @@ export function NewPostModal({
               }
             : {}),
           content: {
-            isShared: toShare,
-            references: toShare
+            isShared: toShare && !sharedEvent,
+            sharedEvent: sharedEvent ? eventShareReference(sharedEvent) : undefined,
+            references: toShare && !sharedEvent
               ? [
                   {
                     id: 1,
@@ -629,7 +633,7 @@ export function NewPostModal({
   const actorName = activeEntity?.name ||
     [fullName?.firstName, fullName?.middleName === "N/A" ? "" : fullName?.middleName, fullName?.lastName]
       .filter(Boolean).join(" ") || authentication.user.username || "My profile";
-  const title = toShare ? "Share post" : "Create a post";
+  const title = sharedEvent ? "Share event" : toShare ? "Share post" : "Create a post";
   const submitDisabled = isuploadingpost || accessBlocked || blockedPrivateShare ||
     Boolean(destination && (!community || destinationsLoading || destinationsFailed)) ||
     (!toShare && !mainpostcaption.trim() && medialist.length === 0);
@@ -749,7 +753,7 @@ export function NewPostModal({
                 <HashtagField className="cl-pc-caption-field" value={mainpostcaption} inputRef={captionRef}>
                   <textarea id={modalId + "-caption"} ref={captionRef} disabled={isuploadingpost}
                     value={mainpostcaption} className="cl-pc-caption thinscroller"
-                    placeholder={toShare ? "Say something about this post…" : "What’s on your mind?"}
+                    placeholder={sharedEvent ? "Say something about this event…" : toShare ? "Say something about this post…" : "What’s on your mind?"}
                     onChange={(event) => {
                       setcreateposttext(event.target.value);
                       setmainpostcaption(event.target.value);
@@ -762,8 +766,8 @@ export function NewPostModal({
               )}
               {toShare ? (
                 <div className="cl-pc-share">
-                  <h3>Post to share</h3>
-                  <PostItem isSharePreview={true} mp={originalPost} />
+                  <h3>{sharedEvent ? "Event to share" : "Post to share"}</h3>
+                  {sharedEvent ? <EventAnnouncement event={sharedEvent} showActions={false} /> : <PostItem isSharePreview={true} mp={originalPost} />}
                 </div>
               ) : (
                 <>

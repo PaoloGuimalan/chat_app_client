@@ -50,6 +50,13 @@
 .cl-redesign .cl-profile-events__header a { color: var(--brand); font-size: var(--fs-caption); font-weight: 700; text-decoration: none; white-space: nowrap; }
 .cl-redesign[data-theme="dark"] .cl-profile-events__header a { color: var(--brand-300); }
 .cl-profile-events__rows { padding: 0 14px 4px; }
+.cl-profile-events__skeleton { display: grid; align-content: center; gap: 7px; min-height: 44px; }
+.cl-profile-events__skeleton i { width: 43%; height: 12px; border-radius: 4px; background: var(--surface-3); animation: cl-profile-events-pulse 1.8s ease-in-out infinite; }
+.cl-profile-events__skeleton i + i { width: 32%; height: 9px; }
+@keyframes cl-profile-events-pulse { 50% { background: var(--border-2); } }
+@media (prefers-reduced-motion: reduce) { .cl-profile-events__skeleton i { animation: none; background: var(--border-2); } }
+.cl-profile-events__feedback { padding: 0 14px 4px; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-2); font-size: var(--fs-caption); }
+.cl-profile-events__feedback button { border: 0; border-radius: 8px; background: transparent; color: var(--brand); padding: 7px; font-weight: 600; cursor: pointer; }
 .cl-profile-events__row { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--text); min-height: 44px; padding-block: 7px; text-decoration: none; }
 .cl-profile-events__row + .cl-profile-events__row { border-top: 1px solid var(--border); }
 .cl-profile-events__row strong { display: block; font-size: var(--fs-body-sm); overflow-wrap: anywhere; }

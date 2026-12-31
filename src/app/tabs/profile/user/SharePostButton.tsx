@@ -36,6 +36,8 @@ function SharePostButton({
   iconSize = 25,
   className,
   count,
+  children,
+  label = "Share",
 }: {
   onShareToFeed: () => void;
   onSendInMessage: () => void;
@@ -43,6 +45,8 @@ function SharePostButton({
   iconSize?: number;
   className?: string;
   count?: number;
+  children?: React.ReactNode;
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<CSSProperties>({});
@@ -116,13 +120,13 @@ function SharePostButton({
         onClick={() => setOpen((prev) => !prev)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={count === undefined ? "Share" : `Share, ${count} ${count === 1 ? "share" : "shares"}`}
+        aria-label={count === undefined ? label : `Share, ${count} ${count === 1 ? "share" : "shares"}`}
         className={
           className ??
           "cl-feed-card__action tw-bg-transparent tw-flex tw-flex-1 tw-justify-center tw-items-center tw-border-0 tw-w-[40px] tw-h-[30px] tw-cursor-pointer tw-rounded-[5px]"
         }
       >
-        <PiShareFat style={{ fontSize: `${iconSize}px`, color: count === undefined ? "var(--text-2)" : "currentColor" }} />
+        {children ?? <PiShareFat style={{ fontSize: `${iconSize}px`, color: count === undefined ? "var(--text-2)" : "currentColor" }} />}
         {count !== undefined && <span aria-hidden="true">{count}</span>}
       </button>
       {portalRoot &&

@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Bell, CalendarDays, Check, Clock, Globe, Lock, Mail, MapPin, Play, Plus, Repeat2, UserPlus, Users, Video, X } from "lucide-react";
-import { calendarApi, eventError, hostLabel } from "./calendarApi";
+import { ArrowLeft, Bell, CalendarDays, Check, ChevronRight, Clock, Globe, Lock, Mail, MapPin, Play, Plus, Repeat2, Share2, UserPlus, Users, Video, X } from "lucide-react";
+import { calendarApi, eventError, eventShareReference, hostLabel } from "./calendarApi";
+import SharePostButton from "@/app/tabs/profile/user/SharePostButton";
+import { NewPostModal } from "@/app/widgets/modals/CreatePost/NewPostModal";
+import SendPostModal from "@/app/widgets/modals/CreatePost/SendPostModal";
+import CreateMomentModal from "@/app/tabs/moments/CreateMomentModal";
 import type { CalendarEvent, EventInvite, InvitePerson } from "./calendarApi";
 import { dateLabel, dateValue, eventDate, eventRange } from "./calendarDates";
 import { Button, Dialog, EventAvatar, Filters, Glyph, Header, Info, Notice, PickerFeedback, Row, SearchField } from "./calendarUi";
@@ -11,7 +15,7 @@ import { EventMembers, EventNotifications } from "./EventPeople";
 
 const statuses = [["", "All"], ["pending", "Pending"], ["accepted", "Accepted"], ["declined", "Declined"]] as const;
 type InviteFilter = typeof statuses[number][0];
-type Panel = "edit" | "cancel" | "invite";
+type Panel = "edit" | "cancel" | "invite" | "share-feed" | "share-message" | "share-moment";
 type Subview = "invites" | "requests" | "members" | "notifications";
 type Decision = "accepted" | "declined" | "revoked";
 
@@ -300,6 +304,11 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
             {!manager && !event.joined && (event.meeting_format === "online" || event.meeting_format === "hybrid") &&
               <Notice icon={Video}>The meeting link is available to attendees.</Notice>}
           </> : <Notice icon={Lock}>Invitation or approval is required to join.</Notice>)}
+          {manager && event.access !== "only_me" && <SharePostButton
+            label="Share event" className="ev-list-action" onShareToFeed={() => setPanel("share-feed")}
+            onSendInMessage={() => setPanel("share-message")} onAddToMoment={() => setPanel("share-moment")}>
+            <Glyph icon={Share2} /><span className="ev-copy"><strong>Share event</strong></span><ChevronRight aria-hidden="true" />
+          </SharePostButton>}
         </section>}
         {showMap && event.venue && <section className="ev-surface ev-pad ev-map-card">
           <Row title="View on map" detail={event.venue.label || event.venue.place?.name || "Dropped pin"}
@@ -312,6 +321,10 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
     </div>}
     {panel === "invite" && management && <SendInvites eventId={event.id} close={() => setPanel(null)}
       onSent={() => { setSent(true); setAttempt((value) => value + 1); }} />}
+    {panel === "share-feed" && <NewPostModal toShare sharedEvent={event}
+      setcreateposttext={() => {}} getpostprocess={() => {}} onclose={() => setPanel(null)} />}
+    {panel === "share-message" && <SendPostModal sharedEvent={eventShareReference(event)} onClose={() => setPanel(null)} />}
+    {panel === "share-moment" && <CreateMomentModal sharedEvent={event} onClose={() => setPanel(null)} />}
     {panel === "edit" && <Dialog title="Edit recurring event" onClose={() => setPanel(null)}>
       <Row title="This occurrence" detail={event.occurrence_id ? dateLabel(dateValue(event.occurrence_id), { dateStyle: "long" }) + " only" : undefined}
         onClick={() => { setPanel(null); onEdit(true); }} mark={<Glyph />} />

@@ -230,7 +230,7 @@ function MomentSidePanel({
               <MomentThumb post={item} style={{ width: 34, height: 44, borderRadius: 7, boxSizing: "border-box", border: `2px solid ${now ? "var(--brand)" : "transparent"}` }} />
               <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
                 <span style={{ fontSize: "var(--fs-body-sm)", fontWeight: now ? 700 : 600, color: "var(--text)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {item.caption || (item.file_type === "shared_post" ? "Shared post" : "Moment")}
+                  {item.caption || (item.file_type === "shared_event" ? "Shared event" : item.file_type === "shared_post" ? "Shared post" : "Moment")}
                 </span>
                 <span style={{ fontSize: "var(--fs-meta)", color: "var(--text-3)" }}>
                   {timeAgoLabel(item.date_posted)} · {timeLeftLabel(item.expires_at)}

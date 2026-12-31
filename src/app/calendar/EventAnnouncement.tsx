@@ -11,7 +11,7 @@ function EventInformation({ icon, children }: { icon: string; children: React.Re
   return <div className="cl-event-info"><Icon n={icon} s={17} /><span>{children}</span></div>;
 }
 
-export function EventAnnouncement({ event }: { event: CalendarEvent }) {
+export function EventAnnouncement({ event, showActions = true }: { event: CalendarEvent; showActions?: boolean }) {
   const inactive = event.status === "canceled" || event.status === "ended";
   const privateVenue = event.access === "private" && event.joined !== true && event.can_manage !== true;
   const title = event.status === "canceled" ? "Canceled event" : event.status === "ended" ? "Event ended" :
@@ -36,11 +36,11 @@ export function EventAnnouncement({ event }: { event: CalendarEvent }) {
         privateVenue ? <EventInformation icon="lock">Venue and meeting link available after joining</EventInformation> :
           event.venue && <EventInformation icon="place">{event.venue.label || event.venue.address}</EventInformation>}
       {!inactive && !privateVenue && event.conference && <EventInformation icon="videocam">Chatterloop Conference</EventInformation>}
-      <div className="cl-event-links">
+      {showActions && <div className="cl-event-links">
         <Link className="cl-event-link cl-event-link--primary" to={href}>{!inactive && event.can_request ? "Request to join" : "View event"}</Link>
         {!inactive && !privateVenue && event.conference?.slug && <Link className="cl-event-link" to={`/conference/${encodeURIComponent(event.conference.slug)}`}>Conference</Link>}
         {!inactive && !privateVenue && event.venue && <Link className="cl-event-link" to={eventMapHref(event.id, event.occurrence_id)}>Map</Link>}
-      </div>
+      </div>}
     </div>
   </article>;
 }
@@ -58,7 +58,8 @@ export function EventMessageCard({ content }: { content: unknown }) {
   if ("event" in content) {
     const event = content.event as CalendarEvent | null;
     return event?.id === eventId && typeof event.title === "string"
-      ? <EventAnnouncement event={event} />
+      ? <>{("occurrence_id" in content && "text" in content && typeof content.text === "string" && content.text.trim()) &&
+          <p className="cl-event-message-note">{content.text}</p>}<EventAnnouncement event={event} /></>
       : <EventAnnouncementStatus>Event unavailable</EventAnnouncementStatus>;
   }
   return <LegacyEventMessageCard key={eventId} eventId={eventId} />;

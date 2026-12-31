@@ -83,25 +83,23 @@ function TextField({ label, value, onChange, type = "text", required, maxLength 
 function Hosts({ ownHost, onChoose }: { ownHost: HostOption; onChoose: (host: HostOption) => void }) {
   const [query, setQuery] = useState("");
   const hosts = usePickerPage(calendarApi.hosts, query.trim());
-  const personalVisible = !query.trim() || ownHost.name.toLowerCase().includes(query.trim().toLowerCase());
-  const groups = [["community", "Communities"], ["group", "Group chats"]] as const;
+  const communities = hosts.results.filter((host) => host.type === "community");
+  const groupChats = hosts.results.filter((host) => host.type === "group");
+  const groups = [
+    { label: ownHost.type === "page" ? "Your page" : "Your profile", entries: [ownHost] },
+    { label: "Communities", entries: communities },
+    { label: "Other realms", entries: groupChats },
+  ];
   return <>
     <SearchField label="Search hosts" placeholder="Search communities and group chats" value={query} onChange={setQuery} />
     <div className="ev-pick-results">
-      {personalVisible && <>
-        <p className="ev-muted ev-result-heading">Your profile</p>
-        <Row title={ownHost.name} detail={hostLabel(ownHost.type)} mark={<EventAvatar name={ownHost.name} profile={ownHost.profile} />}
-          onClick={() => onChoose(ownHost)} />
-      </>}
-      {groups.map(([type, label]) => {
-        const entries = hosts.results.filter((host) => host.type === type);
-        return entries.length > 0 && <div key={type}>
-          <p className="ev-muted ev-result-heading">{label}</p>
-          {entries.map((host) => <Row key={host.id} title={host.name} detail={hostLabel(type)} mark={<EventAvatar
-            name={host.name} profile={host.profile} host={type === "community"} />} onClick={() => onChoose(host)} />)}
-        </div>;
-      })}
-      {!personalVisible && !hosts.loading && !hosts.error && !hosts.results.length && <p className="ev-muted">No hosts found.</p>}
+      {groups.map(({ label, entries }) => entries.length > 0 && <div key={label}>
+        <h3 className="ev-muted ev-result-heading">{label}</h3>
+        {entries.map((host) => <Row key={host.id} title={host.name} detail={hostLabel(host.type)} mark={<EventAvatar
+          name={host.name} profile={host.profile} host={host.type === "community"} />} onClick={() => onChoose(host)} />)}
+      </div>)}
+      {!hosts.loading && !hosts.error && !hosts.next && !communities.length && !groupChats.length &&
+        <p className="ev-muted">No other hosts found.</p>}
       <PickerFeedback {...hosts} />
     </div>
   </>;
@@ -243,7 +241,6 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
         if (draft.meeting !== initial.meeting || draft.room?.id !== initial.room?.id || draft.link !== initial.link) {
           changes.conference = all.conference; changes.conference_id = all.conference_id; changes.external_meeting_url = all.external_meeting_url;
         }
-        if (draft.announcement !== initial.announcement) changes.announcement_audience = all.announcement_audience;
       }
       if (!Object.keys(changes).length) { onClose(); return; }
       onSave(await calendarApi.update(event.id, onlyOccurrence ? event.occurrence_id : null, changes));
@@ -313,7 +310,7 @@ export function EventComposer({ identity, account, zone, mobile, day, event, onl
           {!onlyOccurrence && <section className="ev-surface ev-form-section">
             <Picker label="Event access" value={accessNames[draft.access]} detail={accessDetails[draft.access]}
               icon={draft.access === "public" ? Globe : Lock} onClick={() => setPanel("access")} />
-            {draft.access !== "only_me" && (profile ? <>
+            {!event && draft.access !== "only_me" && (profile ? <>
               <label className="ev-check"><input type="checkbox" checked={Boolean(draft.announcement)}
                 onChange={(change) => set("announcement", change.target.checked ? "connections" : null)} />
                 <span><strong>Share to feed</strong><br /><span className="ev-muted">People who can see the post can discover this event.</span></span>

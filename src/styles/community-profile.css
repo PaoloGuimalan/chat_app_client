@@ -1,0 +1,7 @@
+.cl-community-map { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; text-align: start; color: var(--text); cursor: pointer; }
+.cl-community-map:hover { background: var(--surface-hover); }
+.cl-community-map:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.cl-community-map__icon { width: 36px; height: 36px; display: grid; place-items: center; flex: none; border-radius: 10px; background: var(--brand-soft); color: var(--brand); }
+.cl-community-map__copy { flex: 1; min-width: 0; display: grid; gap: 2px; font-size: var(--fs-body-sm, 13px); }
+.cl-community-map__copy small, .cl-community-map > svg { color: var(--text-2); }
+.cl-community-map__copy small { font-size: var(--fs-caption, 12px); }

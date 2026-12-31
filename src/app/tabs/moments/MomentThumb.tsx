@@ -15,7 +15,8 @@ const FILL: CSSProperties = { position: "absolute", inset: 0, width: "100%", hei
  * of re-sharing). Only a text-only share falls back to the gradient.
  */
 function MomentThumb({ post, style, iconSize = 16 }: { post: IPost; style?: CSSProperties; iconSize?: number }) {
-  const shared = post.file_type === "shared_post";
+  const event = post.file_type === "shared_event";
+  const shared = post.file_type === "shared_post" || event;
   const ref = post.references?.[0] as any;
   // Encoded on the device: its poster is the still - never load the video.
   const poster = posterOf(post);
@@ -36,7 +37,7 @@ function MomentThumb({ post, style, iconSize = 16 }: { post: IPost; style?: CSSP
         ))}
       {shared && !src && (
         <span style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "rgba(255,255,255,.85)" }}>
-          <Icon n="repeat" s={iconSize} />
+          <Icon n={event ? "event" : "repeat"} s={iconSize} />
         </span>
       )}
     </span>
