@@ -1,6 +1,6 @@
 .cl-moment-event-tile {
   position: absolute;
-  inset: 32px 7px 29px;
+  inset: 32px 4px 29px;
   display: grid;
   place-items: center;
 }
@@ -10,7 +10,7 @@
   gap: 3px;
   min-width: 0;
   width: 100%;
-  padding: 6px 7px;
+  padding: 6px 5px;
   border-radius: var(--r-sm);
   background: var(--surface);
   color: var(--text);
@@ -23,8 +23,10 @@
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
-.cl-moment-event-tile__card time {
+.cl-moment-event-tile__card :is(time, .cl-event-host) {
   font-size: var(--fs-meta);
   line-height: 1.15;
   color: var(--text-2);
 }
+.cl-moment-event-tile__card .cl-event-host { gap: 3px; }
+.cl-moment-event-tile__date { display: flex; align-items: center; gap: 3px; min-width: 0; }

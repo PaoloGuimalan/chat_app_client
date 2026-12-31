@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Bell, CalendarDays, Check, ChevronRight, Clock, Globe, Lock, Mail, MapPin, Play, Plus, Repeat2, Share2, UserPlus, Users, Video, X } from "lucide-react";
-import { calendarApi, eventError, eventShareReference, hostLabel } from "./calendarApi";
+import { MdOutlineHandshake } from "react-icons/md";
+import { calendarApi, eventError, eventHostingRealm, eventShareReference, hostLabel } from "./calendarApi";
 import SharePostButton from "@/app/tabs/profile/user/SharePostButton";
 import { NewPostModal } from "@/app/widgets/modals/CreatePost/NewPostModal";
 import SendPostModal from "@/app/widgets/modals/CreatePost/SendPostModal";
@@ -10,7 +11,7 @@ import type { CalendarEvent, EventInvite, InvitePerson } from "./calendarApi";
 import { dateLabel, dateValue, eventDate, eventRange } from "./calendarDates";
 import { Button, Dialog, EventAvatar, Filters, Glyph, Header, Info, Notice, PickerFeedback, Row, SearchField } from "./calendarUi";
 import { usePickerPage } from "./usePickerPage";
-import { eventMapHref } from "./EventAnnouncement";
+import { EventRealmName, eventMapHref } from "./EventAnnouncement";
 import { EventMembers, EventNotifications } from "./EventPeople";
 
 const statuses = [["", "All"], ["pending", "Pending"], ["accepted", "Accepted"], ["declined", "Declined"]] as const;
@@ -149,8 +150,9 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
   const canLeave = event.can_leave ?? (event.joined && !manager);
   const management = manager && !completed && event.access !== "only_me";
   const canOpenMembers = event.access !== "only_me" && (event.joined || manager);
+  const hostingRealm = eventHostingRealm(event);
   const allowed = event.access === "public" || event.joined || manager;
-  const showMap = allowed && Boolean(event.venue);
+  const showMap = allowed && event.venue?.latitude != null && event.venue.longitude != null;
   const meeting = allowed && !completed && (event.conference || event.external_meeting_url);
   const externalLink = event.external_meeting_url && /^https?:\/\//i.test(event.external_meeting_url) ? event.external_meeting_url : null;
   const recurring = event.repeat_frequency !== "none";
@@ -262,11 +264,12 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
           </div></header>
           <div className="ev-row ev-detail-metadata">
             <EventAvatar name={event.host.name} profile={event.host.profile} host={event.host.type === "community"} />
-            <div><strong>{event.host.name}</strong><p className="ev-muted">Hosted by · {
-              event.community && event.host.entity_id !== event.community.entity_id
-                ? event.community.name : hostLabel(event.host.type)
-            }</p></div>
+            <div className="ev-header-copy"><strong>{event.host.name}</strong>
+              <p className="ev-muted">Hosted by · {hostLabel(event.host.type)}</p></div>
           </div>
+          {hostingRealm && <div className="ev-event-hosting-realm">
+            <Info icon={MdOutlineHandshake} title="Hosted with" detail={<EventRealmName realm={hostingRealm} compact />} />
+          </div>}
           <div className="ev-event-access">
             <Info icon={Lock} title="Event access" detail={event.access === "only_me" ? "Only me" : event.access === "private" ? "Private" : "Public"} />
           </div>
@@ -307,7 +310,7 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
             {!manager && !event.joined && (event.meeting_format === "online" || event.meeting_format === "hybrid") &&
               <Notice icon={Video}>The meeting link is available to attendees.</Notice>}
           </> : <Notice icon={Lock}>Invitation or approval is required to join.</Notice>)}
-          {manager && event.access !== "only_me" && <SharePostButton
+          {canOpenMembers && <SharePostButton
             label="Share event" className="ev-list-action" onShareToFeed={() => setPanel("share-feed")}
             onSendInMessage={() => setPanel("share-message")} onAddToMoment={() => setPanel("share-moment")}>
             <Glyph icon={Share2} /><span className="ev-copy"><strong>Share event</strong></span><ChevronRight aria-hidden="true" />
@@ -324,10 +327,10 @@ export function EventDetails({ event, viewerZone, mobile, showActivity, onEdit, 
     </div>}
     {panel === "invite" && management && <SendInvites eventId={event.id} close={() => setPanel(null)}
       onSent={() => { setSent(true); setAttempt((value) => value + 1); }} />}
-    {panel === "share-feed" && <NewPostModal toShare sharedEvent={event}
+    {canOpenMembers && panel === "share-feed" && <NewPostModal toShare sharedEvent={event}
       setcreateposttext={() => {}} getpostprocess={() => {}} onclose={() => setPanel(null)} />}
-    {panel === "share-message" && <SendPostModal sharedEvent={eventShareReference(event)} onClose={() => setPanel(null)} />}
-    {panel === "share-moment" && <CreateMomentModal sharedEvent={event} onClose={() => setPanel(null)} />}
+    {canOpenMembers && panel === "share-message" && <SendPostModal sharedEvent={eventShareReference(event)} onClose={() => setPanel(null)} />}
+    {canOpenMembers && panel === "share-moment" && <CreateMomentModal sharedEvent={event} onClose={() => setPanel(null)} />}
     {panel === "edit" && <Dialog title="Edit recurring event" onClose={() => setPanel(null)}>
       <Row title="This occurrence" detail={event.occurrence_id ? dateLabel(dateValue(event.occurrence_id), { dateStyle: "long" }) + " only" : undefined}
         onClick={() => { setPanel(null); onEdit(true); }} mark={<Glyph />} />

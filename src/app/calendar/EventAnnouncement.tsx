@@ -1,21 +1,58 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Icon } from "@/reusables/design";
-import { calendarApi, eventHref, type CalendarEvent } from "./calendarApi";
+import { Icon, PageFlag } from "@/reusables/design";
+import { MdGroups, MdOutlineHandshake, MdSmartToy } from "react-icons/md";
+import { RiVerifiedBadgeFill } from "react-icons/ri";
+import { calendarApi, eventHostingRealm, eventHref, type CalendarEvent, type EventHost } from "./calendarApi";
 import "./eventAnnouncement.css";
 
 export const eventMapHref = (id: string, occurrence?: string | null) =>
   "/mapfeed?" + new URLSearchParams({ event: id, ...(occurrence ? { occurrence } : {}) });
 
-function EventInformation({ icon, children }: { icon: string; children: React.ReactNode }) {
-  return <div className="cl-event-info"><Icon n={icon} s={17} /><span>{children}</span></div>;
+function EventInformation({ icon, children }: { icon: string | React.ReactElement; children: React.ReactNode }) {
+  return <div className="cl-event-info">
+    {typeof icon === "string" ? <Icon n={icon} s={17} /> : icon}
+    <span>{children}</span>
+  </div>;
+}
+
+function EventIdentityMarkers({ host, compact = false }: { host: EventHost; compact?: boolean }) {
+  if (host.type === "group") return null;
+  return <>
+    {host.type !== "bot" && host.is_verified && <RiVerifiedBadgeFill size={compact ? 11 : 13} color="var(--brand)" role="img" aria-label="Verified" />}
+    <PageFlag realmType={host.type} size={compact ? 11 : 13} />
+    {host.type === "community" && <MdGroups size={compact ? 13 : 16} role="img" aria-label="Community" />}
+    {host.type === "bot" && <MdSmartToy size={compact ? 11 : 13} role="img" aria-label="Bot" />}
+  </>;
+}
+
+export function EventRealmName({ realm, compact = false }: { realm: EventHost; compact?: boolean }) {
+  return <span className="cl-event-realm">
+    <b className="cl-event-realm-name">{realm.name}</b>
+    <span className="cl-event-realm-markers"><EventIdentityMarkers host={realm} compact={compact} /></span>
+  </span>;
+}
+
+export function EventHostByline({ host, compact = false }: {
+  host?: EventHost | null;
+  compact?: boolean;
+}) {
+  if (!host?.name) return null;
+  return <span className="cl-event-host">
+    {!compact && <span>Hosted by</span>}
+    <span className="cl-event-host-name" title={host.name}>{host.name}</span>
+    <EventIdentityMarkers host={host} compact={compact} />
+  </span>;
 }
 
 export function EventAnnouncement({ event, showActions = true }: { event: CalendarEvent; showActions?: boolean }) {
   const inactive = event.status === "canceled" || event.status === "ended";
   const privateVenue = event.access === "private" && event.joined !== true && event.can_manage !== true;
-  const title = event.status === "canceled" ? "Canceled event" : event.status === "ended" ? "Event ended" :
-    event.status === "live" ? "In progress" : event.is_rescheduled ? "Rescheduled" : privateVenue ? "Private event" : "Event";
+  const showMap = !inactive && !privateVenue && event.venue?.latitude != null && event.venue.longitude != null;
+  const hostingRealm = eventHostingRealm(event);
+  const conferenceSlug = event.conference?.slug?.trim();
+  const status = event.status === "canceled" ? "Canceled" : event.status === "ended" ? "Ended" :
+    event.status === "live" ? "In progress" : event.is_rescheduled ? "Rescheduled" : null;
   const start = new Date(event.starts_at);
   const end = new Date(event.ends_at);
   const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
@@ -25,12 +62,22 @@ export function EventAnnouncement({ event, showActions = true }: { event: Calend
   return <article className="cl-event-announcement" aria-label={event.title}>
     <header className="cl-event-banner" data-inactive={inactive}>
       <span className="cl-event-icon"><Icon n="event" s={20} /></span>
-      <div><small>{title}</small><strong>{event.title}</strong></div>
+      <div>
+        <strong>{event.title}</strong>
+        <EventHostByline host={event.host} />
+      </div>
     </header>
     <div className="cl-event-body">
+      {(status || event.access === "private") && <div className="cl-event-statuses">
+        {status && <span>{status}</span>}
+        {event.access === "private" && <span>Private</span>}
+      </div>}
       {Number.isFinite(+start) && Number.isFinite(+end) && <EventInformation icon="schedule">
         <time dateTime={event.starts_at}>{date.format(start)} · {clock.format(start)}–{clock.format(end)}</time>
         {event.time_zone && event.time_zone !== viewerZone && <small>{event.time_zone.replace(/_/g, " ")}</small>}
+      </EventInformation>}
+      {hostingRealm && <EventInformation icon={<MdOutlineHandshake size={17} aria-hidden="true" />}>
+        Hosted with <EventRealmName realm={hostingRealm} />
       </EventInformation>}
       {inactive ? <p>{event.status === "canceled" ? "The organizer canceled this event." : "This event has ended."}</p> :
         privateVenue ? <EventInformation icon="lock">Venue and meeting link available after joining</EventInformation> :
@@ -38,8 +85,8 @@ export function EventAnnouncement({ event, showActions = true }: { event: Calend
       {!inactive && !privateVenue && event.conference && <EventInformation icon="videocam">Chatterloop Conference</EventInformation>}
       {showActions && <div className="cl-event-links">
         <Link className="cl-event-link cl-event-link--primary" to={href}>{!inactive && event.can_request ? "Request to join" : "View event"}</Link>
-        {!inactive && !privateVenue && event.conference?.slug && <Link className="cl-event-link" to={`/conference/${encodeURIComponent(event.conference.slug)}`}>Conference</Link>}
-        {!inactive && !privateVenue && event.venue && <Link className="cl-event-link" to={eventMapHref(event.id, event.occurrence_id)}>Map</Link>}
+        {!inactive && !privateVenue && conferenceSlug && <Link className="cl-event-link" to={`/conference/${encodeURIComponent(conferenceSlug)}`}>Conference</Link>}
+        {showMap && <Link className="cl-event-link" to={eventMapHref(event.id, event.occurrence_id)}>Map</Link>}
       </div>}
     </div>
   </article>;

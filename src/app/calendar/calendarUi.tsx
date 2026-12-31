@@ -2,6 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { useId } from "react";
 import type { LucideIcon } from "lucide-react";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
+import type { IconType } from "react-icons";
 import { useModalFocus } from "@/reusables/encryption/useModalFocus";
 
 export function Button({ icon: Icon, look = "", className = "", children, ...props }:
@@ -52,7 +53,7 @@ export function Picker({ label, value, detail, icon: Icon, onClick, disabled, va
   </div>;
 }
 
-export function Info({ icon: Icon, title, detail }: { icon: LucideIcon; title: string; detail?: ReactNode }) {
+export function Info({ icon: Icon, title, detail }: { icon: LucideIcon | IconType; title: string; detail?: ReactNode }) {
   return <div className="ev-info"><Icon aria-hidden="true" /><div><strong>{title}</strong>
     {detail && <p className="ev-muted">{detail}</p>}</div></div>;
 }

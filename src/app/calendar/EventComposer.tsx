@@ -58,7 +58,7 @@ interface Draft {
 function makeDraft(event: CalendarEvent | EditableEvent | undefined, identity: CalendarIdentity, zone: string, date: string): Draft {
   const start = event ? dateParts(event.starts_at, event.time_zone) : { day: date, time: "09:00" };
   const end = event ? dateParts(event.ends_at, event.time_zone) : { day: date, time: "10:00" };
-  const destination = event?.community ?? event?.host;
+  const destination = event?.community ?? event?.group ?? event?.host;
   const host = destination ? { ...destination, id: destination.realm_id ?? "" } :
     { id: identity.realmId ?? "", entity_id: identity.id, name: identity.name, type: identity.type, profile: identity.profile ?? null };
   if (event && "starts_local" in event) {

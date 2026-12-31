@@ -30,6 +30,7 @@ export interface EventHost {
   type: string;
   name: string;
   profile: string | null;
+  is_verified?: boolean;
 }
 
 export type EventShareReference = { event_id: string; occurrence_id?: string | null };
@@ -61,9 +62,17 @@ export interface CalendarEvent {
   meeting_format: MeetingFormat | null;
   host: EventHost;
   community?: EventHost | null;
+  group?: EventHost | null;
   venue: EventVenue | null;
   conference?: { id: string; slug: string | null; name: string } | null;
   external_meeting_url?: string | null;
+}
+
+export function eventHostingRealm(event: CalendarEvent) {
+  const parent = event.community ?? event.group;
+  const host = event.host;
+  return parent?.name && (host?.type === "user" || host?.type === "page") && parent.entity_id !== host.entity_id
+    ? parent : null;
 }
 
 export interface VenueInput {

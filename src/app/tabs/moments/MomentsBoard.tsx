@@ -6,6 +6,7 @@ import { GetMomentTrayRequest } from "@/reusables/hooks/requests";
 import type { IMomentPreview, IMomentTray, IMomentTrayEntry } from "@/reusables/vars/interfaces";
 import { openStudioMoment } from "@/reusables/hooks/studio";
 import { MomentsBoardLoader } from "./MomentLoaders";
+import { EventHostByline } from "@/app/calendar/EventAnnouncement";
 import "./momentEventTile.css";
 import {
   MOMENTS_CHANGED_EVENT,
@@ -53,9 +54,12 @@ function EventTilePreview({ preview }: { preview: IMomentPreview["event_preview"
   const start = preview ? new Date(preview.starts_at) : null;
   return <span className="cl-moment-event-tile">
     <span className="cl-moment-event-tile__card">
-      <Icon n="event" s={16} c="#d44774" />
       <strong className="ellipsis-2-lines">{preview?.title || "Event unavailable"}</strong>
-      {start && Number.isFinite(+start) && <time dateTime={preview?.starts_at}>{shortEventDate.format(start)}</time>}
+      <EventHostByline host={preview?.host} compact />
+      {start && Number.isFinite(+start) && <span className="cl-moment-event-tile__date">
+        <Icon n="event" s={13} c="#d44774" />
+        <time dateTime={preview?.starts_at}>{shortEventDate.format(start)}</time>
+      </span>}
     </span>
   </span>;
 }

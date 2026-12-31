@@ -70,9 +70,8 @@
   outline: 2px solid var(--ev-blue);
   outline-offset: 2px;
 }
-.cl-calendar .ev-body svg,
-.cl-calendar .ev-top svg,
-.cl-calendar .ev-dialog svg { width: 20px; height: 20px; flex: none; }
+/* Realm markers use the sizes set by the identity components. */
+.cl-calendar :is(.ev-body, .ev-top, .ev-dialog) svg:not(:where(.cl-event-realm-markers svg)) { width: 20px; height: 20px; flex: none; }
 .cl-calendar button.ev-icon {
   display: inline-grid;
   place-items: center;
@@ -766,7 +765,7 @@
 .cl-calendar .ev-detail-body { padding-top: 12px; }
 .cl-calendar .ev-detail-metadata { background: var(--ev-input); border-radius: 8px; padding: 9px 10px; }
 .cl-calendar .ev-detail-metadata .ev-info { padding: 3px 0; }
-.cl-calendar .ev-event-access { padding: 9px 10px 0; }
+.cl-calendar :is(.ev-event-access, .ev-event-hosting-realm) { padding: 9px 10px 0; }
 .cl-calendar .ev-request-actions { justify-content: flex-end; }
 @media (max-width: 520px) {
   .cl-calendar .ev-request-actions { flex-direction: column; align-items: stretch; }

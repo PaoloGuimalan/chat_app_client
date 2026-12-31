@@ -9,10 +9,18 @@
 .cl-event-banner strong, .cl-event-banner small { display: block; overflow-wrap: anywhere; }
 .cl-event-banner small { font-size: var(--fs-caption, 12px); color: var(--text-2); }
 .cl-event-banner strong { font-weight: 700; }
+.cl-event-host { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: var(--fs-caption, 12px); color: var(--text-2); }
+.cl-event-host > :first-child:not(.cl-event-host-name), .cl-event-host > svg { flex: none; }
+.cl-event-host-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cl-event-body { padding: 11px 12px; display: grid; gap: 9px; }
+.cl-event-statuses { display: flex; flex-wrap: wrap; gap: 5px; }
+.cl-event-statuses > span { padding: 3px 7px; border-radius: 6px; background: var(--input); color: var(--text-2); font-size: var(--fs-caption, 12px); }
 .cl-event-info { display: flex; align-items: flex-start; gap: 8px; }
-.cl-event-info > .material-icons { color: var(--text-2); flex: none; }
+.cl-event-info > :is(.material-icons, svg) { color: var(--text-2); flex: none; }
 .cl-event-info > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.cl-event-realm-name { font-weight: 700; }
+.cl-event-realm-markers { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 4px; vertical-align: middle; color: var(--text-3); }
+.cl-event-realm-markers:empty { display: none; }
 .cl-event-info small { display: block; color: var(--text-2); }
 .cl-event-body p { margin: 0; color: var(--text-2); }
 .cl-event-links { display: flex; gap: 7px; flex-wrap: wrap; }
