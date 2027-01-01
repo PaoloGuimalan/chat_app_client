@@ -87,6 +87,14 @@ export function useLinkPreview({
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
 
     if (!enabled) {
+      // Abort anything still in flight and drop the preview so a response
+      // that arrives after the hook is disabled cannot publish it.
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      lastAttemptedUrlRef.current = null;
+      setUrl(null);
+      setPreview(null);
+      setStatus("idle");
       return;
     }
 
@@ -94,6 +102,11 @@ export function useLinkPreview({
       const candidateUrl = extractFirstUrl(text);
 
       if (!candidateUrl) {
+        // Abort any in-flight resolve() - without this, its response can
+        // resolve after the state is cleared and restore a stale preview
+        // over a composer that no longer contains a URL.
+        abortControllerRef.current?.abort();
+        abortControllerRef.current = null;
         lastAttemptedUrlRef.current = null;
         dismissedUrlRef.current = null;
         setUrl(null);
