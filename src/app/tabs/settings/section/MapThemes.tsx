@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import Skeleton, { SkeletonTheme } from "react-loading-skeleton";
 import { Card, Icon } from "@/reusables/design";
 import {
@@ -14,22 +14,24 @@ const row = "tw-flex tw-w-full tw-items-center tw-gap-3 tw-rounded-[var(--r-sm)]
 const action = "tw-shrink-0 tw-cursor-pointer tw-rounded-[var(--r-sm)] tw-border-0 tw-bg-transparent tw-p-2 tw-text-[var(--brand)] hover:tw-bg-[var(--surface-hover)] disabled:tw-opacity-50";
 const secondary = "tw-text-[12px] tw-text-[var(--text-2)]";
 
-function ThemeSwitch({ label, description, checked, disabled, onChange }: {
+export function MapSettingSwitch({ label, description, checked, disabled, onChange }: {
   label: string;
   description: string;
   checked: boolean;
-  disabled: boolean;
+  disabled?: boolean;
   onChange: () => void;
 }) {
+  const descriptionId = useId();
   return <div className="tw-flex tw-items-center tw-justify-between tw-gap-3">
     <div>
       <div className="tw-text-[14px] tw-font-semibold">{label}</div>
-      <div className={secondary}>{description}</div>
+      <div id={descriptionId} className={secondary}>{description}</div>
     </div>
     <button
       type="button"
       role="switch"
       aria-label={label}
+      aria-describedby={descriptionId}
       aria-checked={checked}
       disabled={disabled}
       onClick={onChange}
@@ -132,7 +134,7 @@ export default function MapThemes() {
     <div className="tw-flex tw-w-full tw-flex-col tw-gap-4 tw-text-left">
       <h2 className="tw-m-0 tw-text-[16px] tw-font-semibold">Themes</h2>
       <Card pad={12}>
-        <ThemeSwitch label="Day and Night cycle" description="Light from 6 AM to 6 PM local time, dark overnight."
+        <MapSettingSwitch label="Day and Night cycle" description="Light from 6 AM to 6 PM local time, dark overnight."
           checked={preferences.dayNightCycle} disabled={saving || saved === null}
           onChange={() => void save({ ...preferences, dayNightCycle: !preferences.dayNightCycle })} />
       </Card>
@@ -153,7 +155,7 @@ export default function MapThemes() {
         </label>
       </Card>
       <Card pad={12}>
-        <ThemeSwitch label="3D location marker" description="Show a floating pin above buildings in 3D."
+        <MapSettingSwitch label="3D location marker" description="Show a floating pin above buildings in 3D."
           checked={preferences.locationMarker3D} disabled={saving || saved === null}
           onChange={() => void save({ ...preferences, locationMarker3D: !preferences.locationMarker3D })} />
       </Card>

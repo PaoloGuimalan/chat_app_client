@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import MapFeedSettings from "./section/MapFeedSettings";
 import MapThemes from "./section/MapThemes";
 import MapAudio from "./section/MapAudio";
+import MapAnimations from "./section/MapAnimations";
 import ArchivedMessages from "./section/ArchivedMessages";
 import { Card, Icon, IconBtn, useTheme } from "@/reusables/design";
 import PersonalInformation from "./section/PersonalInformation";
@@ -130,7 +131,7 @@ function Settings({ isModal }: { isModal: boolean }) {
       },
       {
         category: "Map",
-        description: "Manage Map Feed appearance, location, and navigation audio.",
+        description: "Manage Map Feed appearance, location, animations, and navigation audio.",
         items: [
           {
             key: "map",
@@ -147,6 +148,14 @@ function Settings({ isModal }: { isModal: boolean }) {
             description: "Choose how Map Feed looks.",
             isDisabled: false,
             component: <MapThemes />,
+          },
+          {
+            key: "map-animations",
+            icon: "slow_motion_video",
+            name: "Animations",
+            description: "Choose how the map moves between markers.",
+            isDisabled: false,
+            component: <MapAnimations />,
           },
           {
             key: "map-audio",

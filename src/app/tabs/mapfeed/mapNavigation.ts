@@ -208,6 +208,11 @@ export function readTrip(key: string): Trip | null {
 }
 
 export const navigationAudioKey = "chatterloop:map-navigation-audio";
+export const markerFocusTransitionKey = "chatterloop:map-marker-focus-transition";
+export function readMarkerFocusTransition() {
+  return readMapCache<boolean>(markerFocusTransitionKey) !== false;
+}
+
 export function readNavigationAudio(): NavigationAudio {
   const value = readMapCache<NavigationAudio>(navigationAudioKey);
   return value === "Tone" || value === "Off" ? value : "Voice";

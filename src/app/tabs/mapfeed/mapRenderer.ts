@@ -1,7 +1,7 @@
 import { LngLat, LngLatBounds, type GeoJSONSource, type LineLayerSpecification, type Map as LibreMap } from "maplibre-gl";
 import type { ICoordinatesAnchor } from "@/reusables/vars/interfaces";
 import { mapFeedBuildingTiles } from "./useMapFeedAppearance";
-import { angleDelta, clamp, isPoint, nearestSegment, pointOf, type Point, type Route } from "./mapNavigation";
+import { angleDelta, clamp, distance, isPoint, nearestSegment, pointOf, type Point, type Route } from "./mapNavigation";
 
 const gps = "chatterloop-web-location";
 const paths = "chatterloop-web-routes";
@@ -186,6 +186,90 @@ export function showRouteOverview(
     zoom -= 0.25;
   }
   map.easeTo({ center, zoom, pitch, bearing: 0, padding, duration });
+}
+
+export function animateMarkerFocus(
+  map: LibreMap, center: Point, zoom: number, pitch: number,
+  padding: Required<ReturnType<LibreMap["getPadding"]>>, onComplete: () => void,
+) {
+  map.stop();
+  const start = map.getCenter().toArray();
+  const startZoom = map.getZoom();
+  const startPitch = map.getPitch();
+  const startPadding = map.getPadding();
+  const meters = distance(start, center);
+  const overviewZoom = Math.max(map.getMinZoom(), Math.min(
+    startZoom - 0.9, zoom - 0.9, 15 - Math.log2(Math.max(1, meters / 510)),
+  ));
+  const flatten = startPitch > 0 ? 340 : 0;
+  const overheadHold = 250;
+  const pulseDuration = 330;
+  const pulseInterval = pulseDuration + 50;
+  const pulses = 2 * pulseInterval + pulseDuration;
+  const glide = Math.min(900, 650 + meters * 0.08);
+  const tilt = pitch > 0 ? 250 : 0;
+  const zoomOutAt = flatten + overheadHold;
+  const glideAt = zoomOutAt + pulses;
+  const zoomInAt = glideAt + glide;
+  const tiltAt = zoomInAt + pulses;
+  const end = tiltAt + tilt;
+  const started = performance.now();
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  const mix = (from: number, to: number, t: number) => from + (to - from) * t;
+  function pulse(elapsed: number) {
+    const beat = Math.floor(elapsed / pulseInterval);
+    const withinBeat = Math.min(1, (elapsed - beat * pulseInterval) / pulseDuration);
+    return (beat + ease(withinBeat)) / 3;
+  }
+
+  let frame = requestAnimationFrame(step);
+  let previousZoom: number, previousPitch: number, previousTravel: number;
+  function step(now: number) {
+    const elapsed = Math.max(0, now - started);
+    if (elapsed >= end) {
+      map.jumpTo({ center, zoom, pitch, padding });
+      onComplete();
+      return;
+    }
+
+    let cameraZoom = startZoom;
+    let cameraPitch = 0;
+    let travel = 0;
+    if (elapsed < flatten) {
+      cameraPitch = mix(startPitch, 0, ease(elapsed / flatten));
+    } else if (elapsed >= tiltAt) {
+      cameraZoom = zoom;
+      cameraPitch = pitch * ease((elapsed - tiltAt) / tilt);
+      travel = 1;
+    } else if (elapsed >= zoomInAt) {
+      cameraZoom = mix(overviewZoom, zoom, pulse(elapsed - zoomInAt));
+      travel = 1;
+    } else if (elapsed >= glideAt) {
+      cameraZoom = overviewZoom;
+      travel = ease((elapsed - glideAt) / glide);
+    } else if (elapsed >= zoomOutAt) {
+      cameraZoom = mix(startZoom, overviewZoom, pulse(elapsed - zoomOutAt));
+    }
+
+    if (cameraZoom !== previousZoom || cameraPitch !== previousPitch || travel !== previousTravel) {
+      map.jumpTo({
+        center: [start[0] + angleDelta(start[0], center[0]) * travel, mix(start[1], center[1], travel)],
+        zoom: cameraZoom,
+        pitch: cameraPitch,
+        padding: {
+          top: mix(startPadding.top ?? 0, padding.top, travel),
+          right: mix(startPadding.right ?? 0, padding.right, travel),
+          bottom: mix(startPadding.bottom ?? 0, padding.bottom, travel),
+          left: mix(startPadding.left ?? 0, padding.left, travel),
+        },
+      });
+      previousZoom = cameraZoom;
+      previousPitch = cameraPitch;
+      previousTravel = travel;
+    }
+    frame = requestAnimationFrame(step);
+  }
+  return () => cancelAnimationFrame(frame);
 }
 
 export function screenPoint(map: LibreMap, point: Point, rectangle: { left: number; top: number; right: number; bottom: number }) {

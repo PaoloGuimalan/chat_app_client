@@ -9,10 +9,10 @@ import type { AuthenticationInterface, ICoordinatesAnchor, IUserSettings } from 
 import { SET_USER_SETTINGS } from "@/redux/types";
 import {
   angleDelta, avoidLabels, casualTransports, clamp, distance, drivingTransports, followZoom,
-  isPoint, mapRequestError, pointOf, readMapCache, searchPlaces, transports, writeMapCache,
+  isPoint, mapRequestError, pointOf, readMapCache, readMarkerFocusTransition, searchPlaces, transports, writeMapCache,
   type Avoid, type Focus, type Place, type Point, type Route, type Transport,
 } from "./mapNavigation";
-import { drawLocation, drawRoutes, installMapLayers, pitch3D, roadPosition, screenPoint, showBuildings, showFlatLocation, showRouteOverview } from "./mapRenderer";
+import { animateMarkerFocus, drawLocation, drawRoutes, installMapLayers, pitch3D, roadPosition, screenPoint, showBuildings, showFlatLocation, showRouteOverview } from "./mapRenderer";
 import { useMapDirections } from "./useMapDirections";
 import { useMapFeedAppearance } from "./useMapFeedAppearance";
 import { Choice, MapControl, MapLocationOverlays, RoutePanel, Instruction } from "./MapFeedWidgets";
@@ -185,6 +185,8 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     resolvedPlace?.realm_bookmarks || resolvedPlace?.connection_bookmarks) && resolvedPlace;
   const rendered = useRef<Point | null>(null);
   const animation = useRef(0);
+  const focusedMarker = useRef<Point>();
+  const markerTransition = useRef<() => void>();
   const cameraGesture = useRef(false);
   const pauseUntil = useRef(0);
   const lastCameraFix = useRef<number>();
@@ -199,6 +201,11 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   const markerPlace = displayedPlace && (selectedItem || focusedPlace || (!explicitVenue && coveredByEvent(displayedPlace))) ? null : displayedPlace;
   const live = useRef({ focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, placePins, eventPins, eventPinId, mainPlaces, selectedItem, savingPlace, displayedPlace });
   live.current = { focus, inspecting, enabled, threeD, markerPlace, profile, showSpeed, trip, appearance, mobile, pins, placePins, eventPins, eventPinId, mainPlaces, selectedItem, savingPlace, displayedPlace };
+
+  function stopMarkerTransition() {
+    markerTransition.current?.();
+    markerTransition.current = undefined;
+  }
 
   function save(update: Partial<IUserSettings["map_feed_access"]>) {
     const next = { ...settings, map_feed_access: { ...settings.map_feed_access, ...update } };
@@ -378,7 +385,9 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
       renderer.on("resize", updateOverlays);
       renderer.on("movestart", (event) => {
         const state = live.current;
-        if (!event.originalEvent || state.focus !== "auto" || !state.enabled || state.inspecting) return;
+        if (!event.originalEvent) return;
+        stopMarkerTransition();
+        if (state.focus !== "auto" || !state.enabled || state.inspecting) return;
         cameraGesture.current = true;
         pauseUntil.current = Infinity;
         setPaused(true);
@@ -422,6 +431,8 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     return () => {
       window.clearTimeout(hold);
       cancelAnimationFrame(animation.current);
+      stopMarkerTransition();
+      focusedMarker.current = undefined;
       map.current?.remove();
       map.current = null;
     };
@@ -502,7 +513,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     const identical = distance(fromCenter, start) < 12;
     const started = performance.now();
     const ms = duration();
-    if (following) renderer.stop();
+    if (following && !markerTransition.current) renderer.stop();
     function frame(now: number) {
       if (!renderer) return;
       const t = ms ? clamp((now - started) / ms, 0, 1) : 1;
@@ -513,7 +524,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
       ];
       rendered.current = point;
       drawLocation(renderer, point);
-      if (following && !cameraGesture.current && (focus !== "auto" || pauseUntil.current === 0)) {
+      if (following && !markerTransition.current && !cameraGesture.current && (focus !== "auto" || pauseUntil.current === 0)) {
         const center: Point = identical ? point : [
           fromCenter[0] + angleDelta(fromCenter[0], point[0]) * amount,
           fromCenter[1] + (point[1] - fromCenter[1]) * amount,
@@ -546,17 +557,36 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   }
 
   function fit(route: Route) {
+    stopMarkerTransition();
     if (map.current) showRouteOverview(map.current, route, threeD ? pitch3D : 0, framing(true), duration());
   }
 
   function focusPlace(place: Place) {
-    if (!map.current) return;
+    const renderer = map.current;
+    if (!renderer) return;
     if (trip && focus === "follow") setFocus("free");
     else if (trip && focus === "auto") {
       pauseUntil.current = performance.now() + 5000;
       setPaused(true);
     }
-    map.current.easeTo({ center: pointOf(place), zoom: 16, pitch: threeD ? pitch3D : 0, padding: framing(false), duration: duration() });
+    stopMarkerTransition();
+    const center = pointOf(place);
+    const previous = focusedMarker.current;
+    focusedMarker.current = center;
+    const padding = framing(false);
+    const pitch = threeD ? pitch3D : 0;
+    const ms = duration();
+    if (ms && previous && distance(previous, center) > 1 && readMarkerFocusTransition()) {
+      const { clientWidth, clientHeight } = renderer.getContainer();
+      const inView = screenPoint(renderer, center, { left: 0, top: 0, right: clientWidth, bottom: clientHeight }).onScreen;
+      if (!inView && clientWidth > 0 && clientHeight > 0) {
+        markerTransition.current = animateMarkerFocus(renderer, center, 16, pitch, padding, () => {
+          markerTransition.current = undefined;
+        });
+        return;
+      }
+    }
+    renderer.easeTo({ center, zoom: 16, pitch, padding, duration: ms });
   }
   function focusDestination() {
     if (displayedPlace) focusPlace(displayedPlace);
@@ -629,14 +659,21 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
     } else if (!route && displayedPlace && lastFit.current?.place !== displayedPlace) {
       lastFit.current = { place: displayedPlace };
       focusDestination();
-    } else if (!displayedPlace) lastFit.current = undefined;
+    } else if (!displayedPlace) {
+      lastFit.current = undefined;
+      if (!eventPinId) {
+        stopMarkerTransition();
+        focusedMarker.current = undefined;
+      }
+    }
   // User-selected destinations and routes take precedence over camera tracking.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayedPlace, preview, routes, selected, styleRevision, trip]);
+  }, [displayedPlace, eventPinId, preview, routes, selected, styleRevision, trip]);
 
   function toggle3D() {
     const renderer = map.current;
     if (!renderer) return;
+    stopMarkerTransition();
     const next = !threeD;
     if (next) renderer.setMaxPitch(pitch3D);
     const cameraFollows = location && !inspecting && (focus === "follow" || focus === "auto" && !paused);
@@ -653,6 +690,7 @@ function MapFeedContent({ auth, locationError, mobile, scopeHandle }: Props & { 
   }
 
   function resetFocus() {
+    stopMarkerTransition();
     pauseUntil.current = 0;
     cameraGesture.current = false;
     setPaused(false);
